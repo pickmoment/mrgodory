@@ -1,5 +1,5 @@
 import {view,handSize} from './game.js'
-import {encode,decode,rules} from './rules.js'
+import {encode,decode,rules,maxBonus} from './rules.js'
 
 const bytes = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const base64 = b => btoa(String.fromCharCode(...new Uint8Array(b)))
@@ -22,7 +22,8 @@ function safeView(data){
   const g=data.game
   if(g===null) return true
   const list=(v,max,n)=>Array.isArray(v) && v.length<=n && v.every(c=>Number.isInteger(c)&&c>=0&&c<=max)
-  const cards=v=>list(v,49,50)
+  const deckSize=48+2*maxBonus
+  const cards=v=>list(v,deckSize-1,deckSize)
   const n=g.counts.length
   const limit=handSize(n)
   return n>=data.seats && list(g.counts,limit,5) && list(g.players,n-1,Math.min(n,3)) &&

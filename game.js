@@ -4,8 +4,13 @@ export const month = id => Math.floor(id/4)+1
 export const flowers = '송학 매화 벚꽃 흑싸리 난초 모란 홍싸리 공산 국화 단풍 오동 비'.split(' ')
 const kinds = ['광띠피피','열띠피피','광띠피피','열띠피피','열띠피피','열띠피피',
   '열띠피피','광열피피','열띠피피','열띠피피','광쌍피피','광열띠쌍']
-export const kind = (id,g) => id===49 && g?.rules.bonus===2?'삼':
-  id>=48 || (id===32 && g?.cup===1)?'쌍':kinds[month(id)-1][id%4]
+export function kind(id,g){
+  if(id>=48){
+    const doubles=g?.rules?.bonusDouble??(g?.rules?.bonus===2?1:2)
+    return id-48<doubles?'쌍':'삼'
+  }
+  return id===32 && g?.cup===1?'쌍':kinds[month(id)-1][id%4]
+}
 export const group = (id,g) => ['삼','쌍'].includes(kind(id,g))?'피':kind(id,g)
 export const kindName = (id,g) => ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
 export function label(id,g,show={month:true,kind:true}){
@@ -19,17 +24,42 @@ export function placement(before,after){
   if(before.phase!=='play' && before.phase!=='flip') return null
   const ids=after.field.filter(id=>!before.field.includes(id))
   if(!ids.length) return null
-  return {ids,targets:matches(before.field,ids[0]),draw:before.phase==='flip'}
+  const same=matches(before.field,ids[0])
+  const targets=same.length===2 && after.phase==='flip'?same.filter(c=>after.take.includes(c)):same
+  return {ids,targets,draw:before.phase==='flip'}
 }
+const bonusSets=[[5,'고도리',4,12,29],[3,'홍단',1,5,9],[3,'초단',13,17,25],[3,'청단',21,33,37]]
 export function score(cards,g) {
   const n = t => cards.filter(c=>group(c,g)===t).length
   const light=n('광'), animal=n('열'), band=n('띠')
   const pi=n('피')+cards.reduce((sum,c)=>sum+({쌍:1,삼:2}[kind(c,g)]||0),0)
-  const bonuses = [[5,'고도리',4,12,29],[3,'홍단',1,5,9],[3,'초단',13,17,25],[3,'청단',21,33,37]]
-    .filter(([, ,...ids])=>ids.every(id=>cards.includes(id)))
+  const bonuses=bonusSets.filter(([, ,...ids])=>ids.every(id=>cards.includes(id)))
   const base = [0,0,0,cards.includes(44)?2:3,4,15][light] + Math.max(0,animal-4)
     + Math.max(0,band-4) + Math.max(0,pi-9) + bonuses.reduce((v,b)=>v+b[0],0)
   return {light,animal,band,pi,base,bonuses:bonuses.map(b=>b[1])}
+}
+// Compare ownership, not the steal counter. An opponent may have no pi left.
+export function rewards(before,after){
+  if(!before || before.round!==after.round || before.rev>=after.rev) return null
+  const to=before.turn
+  const won=after.won[to]
+  const stolen=[]
+  if(before.phase==='collect' && after.rules.display!==2){
+    for(const id of won.slice(before.won[to].length)){
+      const from=before.won.findIndex(pile=>pile.includes(id))
+      if(from>=0 && from!==to) stolen.push({id,from})
+    }
+  }
+  if(after.rules.display===0){
+    const old=score(before.won[to],before),now=score(won,after)
+    const add=now.base-old.base
+    const combo=now.bonuses.find(name=>!old.bonuses.includes(name))
+    if(add>0 || combo){
+      const cards=combo?bonusSets.find(([,name])=>name===combo).slice(2):[]
+      return {to,stolen,add,combo,cards,total:now.base}
+    }
+  }
+  return stolen.length?{to,stolen}:null
 }
 function shuffle(deck){
   const random=crypto.getRandomValues(new Uint32Array(deck.length))
@@ -126,7 +156,8 @@ function begin(g){
   }
   if(!g.rules.bottom && g.sales.length) shuffle(g.deck)
   // A bonus always has a normal replacement card below it.
-  if(g.rules.bonus) for(const id of [48,49]){
+  const count=g.rules.bonusDouble+g.rules.bonusTriple
+  for(let id=48;id<48+count;id++){
     const pos=1+crypto.getRandomValues(new Uint32Array(1))[0]%g.deck.length
     g.deck.splice(pos,0,id)
   }
@@ -141,7 +172,7 @@ function begin(g){
   }
 }
 function call(g,text){g.call+=(g.call?' ':'')+text}
-function stage(g,id,isDraw) {
+function stage(g,id,isDraw,target) {
   const same=matches(g.field,id)
   g.field.push(id)
   g.choices=[]
@@ -158,6 +189,8 @@ function stage(g,id,isDraw) {
       g.steal+=all.length===2?g.rules.kiss:g.rules.doubleHit
       call(g,all.length===2?'쪽!':'따닥!')
     }
+  }else if(same.length===2 && target!==undefined){
+    g.take.push(id,target)
   }else if(same.length===2){
     g.choices=same
     g.phase=isDraw?'pickDraw':'pick'
@@ -267,13 +300,20 @@ export function tricks(g,hand){
 }
 function playCard(g,i,value){
   const hand=g.hands[i]
+  // A field-first play commits both choices in one turn revision.
+  let target
+  if(value && typeof value==='object'){
+    target=value.field
+    value=value.hand
+    if(!hand.includes(value) || !g.field.includes(target) || month(value)!==month(target)) return false
+  }
   if(hand.includes(value)){
     if(g.shaking && month(value)!==g.shaking) return false
     if(!g.shaking) g.call=''
     delete g.shaking
     hand.splice(hand.indexOf(value),1)
     g.played=value
-    stage(g,value,false)
+    stage(g,value,false,target)
     return true
   }
   const option=tricks(g,hand).find(t=>t.value===value)

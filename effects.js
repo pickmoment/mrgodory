@@ -1,4 +1,5 @@
-import {score} from './game.js'
+import {score,kindName} from './game.js'
+import {faces} from './art.js'
 
 // Short impacts stay at the card. Big calls use the space above the playing area.
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -10,7 +11,7 @@ const banner=document.createElement('div')
 banner.id='burst'
 banner.setAttribute('aria-hidden','true')
 document.body.append(canvas,banner)
-let frame,hide,level=Number(localStorage.getItem('godory.fx')??2)
+let frame,hide,pendingReward,level=Number(localStorage.getItem('godory.fx')??2)
 const palette=['#fff4b5','#ffbb29','#f85332','#fff9eb','#ffc654','#f36d49']
 const choice=document.getElementById('intensity')
 choice.value=level
@@ -59,6 +60,8 @@ choice.onchange=()=>{
 export function clearEffects(){
   cancelAnimationFrame(frame)
   clearTimeout(hide)
+  clearTimeout(pendingReward)
+  clearPi()
   banner.replaceChildren()
   ctx.clearRect(0,0,innerWidth,innerHeight)
 }
@@ -71,15 +74,16 @@ function shower(x,y,power,blue=false){
   const chips=[]
   const large=power===3
   const speed=Math.min(1.15,innerWidth/580)*(.55+power*.21)
-  const count=[7,23,50,116][power]*level/2
+  const count=[7,30,72,148][power]*level/2
   for(let i=0;i<count;i++){
     const angle=Math.random()*Math.PI*2
     const v=(120+Math.random()*450)*speed
     const paper=large&&i%2
+    const delay=power>=2 && level===2 && i%3===0?.29:0
     chips.push({x:paper?(i%4===1?.14:.86)*innerWidth:x,y:paper?innerHeight*.64:y,
       u:paper?(Math.random()-.5)*600:v*Math.cos(angle),
       v:paper?-Math.random()*460-460:v*Math.sin(angle)-power*80,
-      r:Math.random()*8,spin:(Math.random()-.5)*17,age:0,life:(.26+Math.random()*.28)*(1+power*.55),
+      r:Math.random()*8,spin:(Math.random()-.5)*17,delay,life:(.29+Math.random()*.32)*(1+power*.6),
       size:(Math.random()*4+2)*(power?1:.55),paper,star:i%4===0,
       color:blue?['#bfdeff','#69bbef','#e0faff'][i%3]:palette[i%palette.length]})
   }
@@ -98,14 +102,16 @@ function shower(x,y,power,blue=false){
     }
     let live=false
     for(const part of chips){
-      if(time>=part.life) continue
+      const age=time-part.delay
+      if(age>=part.life) continue
       live=true
-      const d=(1-Math.exp(-1.8*time))/1.8
-      const px=part.x+part.u*d,py=part.y+part.v*(part.paper?time:d)+time*time*(part.paper?595:410)
+      if(age<0) continue
+      const d=(1-Math.exp(-1.8*age))/1.8
+      const px=part.x+part.u*d,py=part.y+part.v*(part.paper?age:d)+age*age*(part.paper?595:410)
       ctx.save()
       ctx.translate(px,py)
-      ctx.rotate(part.r+time*part.spin)
-      ctx.globalAlpha=Math.min(1,(part.life-time)*4)
+      ctx.rotate(part.r+age*part.spin)
+      ctx.globalAlpha=Math.min(1,(part.life-age)*4)
       ctx.fillStyle=part.color
       const a=part.size
       if(part.star){
@@ -241,6 +247,87 @@ export function flyCards(move,origins,card,onContact){
     }
   }
 }
+const piFlights=new Map()
+export function clearPi(){
+  for(const [layer,slot] of piFlights){
+    if(slot) slot.style.visibility=''
+    for(const effect of layer.getAnimations()) effect.cancel()
+    layer.remove()
+  }
+  piFlights.clear()
+}
+const piDuration=()=>level===2?1050:760
+// The old pile has already been laid out again. Use its saved card positions
+// and keep the receiving slots in the layout until the travelling cards land.
+export function flyPi({stolen,to},old,card,nameOf,g,audio){
+  if(!level || reduce.matches || !stolen.length) return
+  clearPi()
+  const pile=document.querySelector('#p'+to+' .loot')
+  const centerBox=document.querySelector('.center').getBoundingClientRect()
+  const duration=piDuration()
+  const width=Math.min(innerWidth*.175,innerHeight*.12,104)
+  const gap=Math.min(width*1.08,innerWidth*.73/stolen.length)
+  const senders=[...new Set(stolen.map(s=>s.from))]
+  const caption=document.createElement('div')
+  caption.className='piCall'
+  caption.setAttribute('role','status')
+  const kind=stolen.length===1?kindName(stolen[0].id,g):'피'
+  const title=document.createElement('b')
+  title.textContent=kind+' '+stolen.length+'장 뺏기!'
+  const route=document.createElement('span')
+  route.textContent=senders.map(nameOf).join(' · ')+' → '+nameOf(to)
+  caption.append(title,route)
+  document.body.append(caption)
+  const labelY=Math.min(centerBox.top+centerBox.height*.44+width*.93,centerBox.bottom-caption.offsetHeight-6)
+  const midY=labelY-width*.93
+  caption.style.top=labelY+'px'
+  piFlights.set(caption,null)
+  caption.animate([{opacity:0,scale:.75},{opacity:1,scale:1.1,offset:.18},{scale:1,opacity:1,offset:.28},
+    {scale:1,opacity:1,offset:.86},{opacity:0,scale:.95}],{duration}).onfinish=()=>{
+    caption.remove()
+    piFlights.delete(caption)
+  }
+  for(const from of senders){
+    document.querySelector('#p'+from+' .profile')?.animate([
+      {boxShadow:'0 0 0 0 #ff5129'},{boxShadow:'0 0 18px 4px #ff5129',offset:.28},{boxShadow:'none'}
+    ],{duration:duration*.52})
+  }
+  stolen.forEach(({id},i)=>{
+    const slot=pile?.querySelector('[data-id="'+id+'"]')
+    const start=old.get(id),end=slot?.getBoundingClientRect()
+    if(!start?.width || !end?.width) return
+    const layer=document.createElement('div')
+    layer.className='strike piFlight'
+    layer.setAttribute('aria-hidden','true')
+    layer.style.setProperty('--cw',width+'px')
+    layer.innerHTML=card(id)
+    document.body.append(layer)
+    slot.style.visibility='hidden'
+    piFlights.set(layer,slot)
+    const spread=i-(stolen.length-1)/2
+    const x=innerWidth/2+spread*gap,y=midY+Math.abs(spread)*5
+    const pose=(p,s,angle)=>`translate3d(${p.x}px,${p.y}px,0) rotate(${angle}deg) scale(${s})`
+    const delay=duration*.16*i/stolen.length
+    const arc=layer.animate([
+      {transform:pose(center(start),start.width/width,0),easing:'cubic-bezier(.2,.72,.3,1)'},
+      {transform:pose({x,y},1,spread*6-4),offset:.4,easing:'ease-out'},
+      {transform:pose({x,y:y-6},1.05,spread*5+2),offset:.62,easing:'cubic-bezier(.55,0,.8,.55)'},
+      {transform:pose(center(end),end.width/width,0)}
+    ],{duration:duration*.8,delay,fill:'both'})
+    arc.onfinish=()=>{
+      if(!piFlights.delete(layer)) return
+      layer.remove()
+      slot.style.visibility=''
+      slot.animate([{scale:1.38,boxShadow:'0 0 22px 6px #ffce33'},{scale:1,boxShadow:'none'}],{duration:340})
+      if(i===stolen.length-1){
+        cardSound(audio,true)
+        vibrate(18)
+        const point=center(end)
+        shower(point.x,point.y,1)
+      }
+    }
+  })
+}
 function chime(audio,power,blue,cue){
   if(!level||!audio||audio.state!=='running') return
   const tones=cue || (blue?[185,117]:[[680],[523,784],[523,659,784,1047],[392,523,659,784,1047,1319,1568]][power])
@@ -258,7 +345,8 @@ function chime(audio,power,blue,cue){
     osc.stop(t+.4)
   })
 }
-export function celebrate(title,sub,power,audio,blue=false){
+const burstDuration=power=>[0,1100,1680,2550][power]*(level===2?1:.82)
+export function celebrate(title,sub,power,audio,blue=false,cards=[]){
   const large=power===3
   if(power>=2) vibrate(large?celebrationPattern:24)
   if(!level) return
@@ -276,22 +364,47 @@ export function celebrate(title,sub,power,audio,blue=false){
   strong.textContent=title
   small.textContent=sub
   banner.replaceChildren(strong,small)
-  const duration=(large?1900:power===2?1120:800)*(level===2?1:.8)
+  if(cards.length && level===2 && !reduce.matches){
+    const fan=document.createElement('div')
+    fan.className='prize'
+    fan.innerHTML=cards.map(id=>'<span class="card">'+faces[id]+'</span>').join('')
+    banner.prepend(fan)
+    Array.from(fan.children).forEach((el,i)=>{
+      el.animate([{opacity:0,translate:'0 60%',scale:.5},{opacity:1,translate:'0 -8%',scale:1.1,offset:.7},
+        {opacity:1,translate:'0 0',scale:1}],{duration:330,delay:130+i*90,fill:'backwards'})
+    })
+  }
+  const duration=burstDuration(power)
   banner.getAnimations().forEach(anim=>anim.cancel())
   banner.animate(reduce.matches?[{opacity:1},{opacity:0}]:[
     {opacity:0,transform:'scale(1.65) rotate(-12deg)'},
     {opacity:1,transform:'scale(.92) rotate(-6deg)',offset:.12},
-    {opacity:1,transform:'scale(1.04) rotate(-4deg)',offset:.22},
-    {opacity:1,transform:'scale(1) rotate(-4deg)',offset:.73},
+    {opacity:1,transform:'scale(1.08) rotate(-4deg)',offset:.22},
+    {opacity:1,transform:'scale(1) rotate(-4deg)',offset:.34},
+    {opacity:1,transform:'scale(1.03) rotate(-4deg)',offset:.81},
     {opacity:0,transform:'translateY(-35px) scale(1.1) rotate(-4deg)'}
   ],{duration,fill:'forwards'})
   clearTimeout(hide)
   hide=setTimeout(()=>banner.replaceChildren(),duration)
 }
 let trailing=false
-export function effects(g,previous,seat,nameOf,audio,dealt){
+export function rewardDuration(reward){
+  if(!level || !reward) return 0
+  const transfer=reward.stolen.length && !reduce.matches?piDuration():0
+  const points=reward.combo?burstDuration(3):reward.add?burstDuration(2):0
+  return transfer+points
+}
+export function effects(g,previous,seat,nameOf,audio,dealt,reward){
   if(dealt){clearEffects();trailing=false}
   if(!dealt&&g.rev===previous.rev) return
+  clearTimeout(pendingReward)
+  if(reward?.stolen.length && level && !reduce.matches){
+    pendingReward=setTimeout(()=>announce(g,previous,seat,nameOf,audio,dealt,reward),piDuration())
+    return
+  }
+  announce(g,previous,seat,nameOf,audio,dealt,reward)
+}
+function announce(g,previous,seat,nameOf,audio,dealt,reward){
   if(g.result){
     const {winner,total,rows}=g.result
     if(winner<0) return celebrate('나가리',g.rules.draw?'다음 판 배수 적용':'한 판 더!',1,audio,true)
@@ -306,11 +419,16 @@ export function effects(g,previous,seat,nameOf,audio,dealt){
     trailing=g.players.some(i=>score(g.won[i],g).base>me)
   }
   const t=previous.turn
-  const old=score(previous.won[t],previous),now=score(g.won[t],g)
-  const add=now.base-old.base
-  const combo=now.bonuses.find(name=>!old.bonuses.includes(name))
-  if(g.rules.display===0 && (combo||add>0)){
-    return celebrate(combo?combo+'!':'+'+add+'점',nameOf(t)+' · '+now.base+'점',combo?3:1,audio)
+  if(reward?.add || reward?.combo){
+    const {add,combo,total}=reward
+    const points=document.querySelector('#p'+t+' .profile strong')
+    const color=points?.closest('.active')?'#a22208':'#fff89f'
+    if(level && !reduce.matches) points?.animate([
+      {scale:1},{scale:1.48,color,textShadow:'0 0 14px #ffbf21',offset:.26},
+      {scale:1.15,color,offset:.6},{scale:1}
+    ],{duration:880})
+    const gain='+'+add+'점'
+    return celebrate(combo?combo+'!':gain,nameOf(t)+' · '+(combo?gain+' · ':'')+'총 '+total+'점',combo?3:2,audio,false,reward.cards)
   }
   if(g.call && g.call!==previous.call){
     const last=g.call.trim().split('!').filter(s=>s.trim()&&!s.trim().startsWith('+')).pop()?.trim()

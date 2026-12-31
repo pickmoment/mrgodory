@@ -1,9 +1,9 @@
-import {act,bot,deal,view,score,month,label,matches,placement,group,tricks,nextDeal,automatic,kind,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
-import {faces,back,deckArt} from './art.js'
+import {act,bot,deal,view,score,month,label,matches,placement,rewards,group,tricks,nextDeal,automatic,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
+import {faces,back,deckArt,bonusFace} from './art.js'
 import {room,playerName} from './room.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
 import {preferences,savePreferences,settings,resizeRules,showLabels} from './settings.js'
-import {effects,celebrate,turnChime,cardSound,flyCards,vibrate,clearEffects} from './effects.js'
+import {effects,celebrate,turnChime,cardSound,flyCards,flyPi,clearPi,rewardDuration,vibrate,clearEffects} from './effects.js'
 
 const $=id=>document.getElementById(id)
 const table=$('table')
@@ -17,10 +17,6 @@ let game,state,seat=0,link=null,seats=1,playing=false,connected=false,timer
 let substitutes=[],roomConfig={...preferences},manualOrder=[],bubbleTimer,lastOrder=''
 const visible=()=>state.rules.display===0||state.result
 const chatAllowed=()=>playing && connected && state.rules.advice && state.counts.length>3 && state.phase!=='join'
-function bonusFace(id){
-  const triple=kind(id,state)==='삼'
-  return `<svg viewBox="0 0 63 99" aria-hidden="true"><rect width="63" height="99" fill="#f9e7ba"/><circle cx="31.5" cy="49" r="27" fill="${triple?'#233f88':'#b72921'}"/><text x="31.5" y="56" font-size="21" font-weight="bold" text-anchor="middle" fill="#ffe9ac">${triple?'삼':'쌍'}피</text></svg>`
-}
 let audio,muted=localStorage.getItem('mute')==='1'
 let myName=playerName(localStorage.getItem('godory.name')),roomNames=[]
 const botNames=['','매화','단풍','난초','모란']
@@ -88,7 +84,7 @@ $('audioOn').onchange=$('sound').onclick=()=>{
 }
 $('previewFx').onclick=()=>{
   $('options').close()
-  celebrate('고도리!','효과 미리보기 · +5점',3,muted?null:audio)
+  celebrate('고도리!','효과 미리보기 · +5점',3,muted?null:audio,false,[4,12,29])
 }
 
 const visibleLabel=id=>label(id,state,showLabels)
@@ -102,8 +98,8 @@ const card=(id,cls='',action='')=>{
   const tag=action?'button':'span'
   const title=visibleLabel(id)
   const type=kindName(id,state)
-  const stamp=`<small aria-hidden="true"><span>${id>=48?'福':month(id)+'<i>월</i>'}</span><b data-kind="${type}">${type}</b></small>`
-  return `<${tag} class="card ${cls}" data-id="${id}" ${action} title="${title}" aria-label="${label(id,state)}">${faces[id]??bonusFace(id)}${stamp}</${tag}>`
+  const stamp=`<small aria-hidden="true"><span>${id>=48?'福':month(id)}</span><b data-kind="${type}">${type}</b></small>`
+  return `<${tag} class="card ${cls}" data-id="${id}" ${action} title="${title}" aria-label="${label(id,state)}">${faces[id]??bonusFace(id,state)}${stamp}</${tag}>`
 }
 function collected(ids,expanded=false){
   return ['광','열','띠','피'].map(t=>{
@@ -153,9 +149,10 @@ function instruction(overview=false){
     case 'flip': return '더미를 눌러 뒤집으세요'
     case 'collect': return '패를 아래로 쓸어 담으세요'
     case 'play':
-      if(overview && camera && state.hand.length) return '손패를 눌러 크게 보세요'
       if(state.shaking) return Number(state.shaking)+'월 패 한 장을 내세요'
       if(!state.hand.length) return '더미만 뒤집으세요'
+      if(overview && camera) return '손패나 바닥패를 확대하세요'
+      if(state.rules.hint===0 && state.field.some(c=>matchingHand(c).length)) return '손패나 바닥패를 고르세요'
       return '손패 한 장을 내세요'
   }
 }
@@ -172,15 +169,24 @@ function message(){
   if(state.shaking) return htmlName(turn)+' · '+call+' 한 장 내기'
   return (call?call+'　':'')+htmlName(turn)+' 차례'
 }
+function orderedHand(){
+  return state.rules.sort?manualOrder.filter(c=>state.hand.includes(c)):state.hand
+}
+function matchingHand(id){
+  if(!interactive() || state.phase!=='play' || (state.shaking && state.shaking!==month(id))) return []
+  return matches(orderedHand(),id)
+}
 function field(){
   const {field,choices,drawn,take}=state
   const months=[...new Set(field.map(month))]
   return months.map((m,j)=>{
     const group=field.filter(c=>month(c)===m)
     const picking=interactive() && choices.includes(group[0])
+    const playable=matchingHand(group[0]).length>0
+    const lit=playable && state.rules.hint===0
     return `<div class="family ${picking?'picking':''}" style="--tilt:${[-6,4,-3,6,-4,3][j%6]}deg">
-      ${group.map(c=>card(c,(take.includes(c)?'taking ':'')+(c===drawn?'drawn':''),
-      picking && choices.includes(c)?'data-play="'+c+'"':'')).join('')}</div>`
+      ${group.map(c=>card(c,lit?'match':(take.includes(c)?'taking ':'')+(c===drawn?'drawn':''),
+      playable?'data-field="'+c+'"':picking && choices.includes(c)?'data-play="'+c+'"':'')).join('')}</div>`
   }).join('')
 }
 // The close-up uses only cards already visible on the table.
@@ -214,8 +220,9 @@ function closeUp({cards,current,caption}){
     <div class="caption"><bdi>${htmlName(state.turn)}</bdi><span>${caption}</span></div>
   </div>`
 }
-let cancelFlight
-function render(animate=true,leaveZoom=false,move=null){
+let cancelFlight,decisionTimer
+function render(animate=true,leaveZoom=false,move=null,reward=null){
+  clearPi()
   cancelFlight?.()
   cancelFlight=null
   if(drag) clearDrag()
@@ -225,7 +232,11 @@ function render(animate=true,leaveZoom=false,move=null){
   $('focusOpen').setAttribute('aria-pressed',String(camera))
   $('focusOpen').title=camera?'자동 카메라 끄기':'자동 카메라 켜기'
   const old=new Map([...table.querySelectorAll('[data-id]')].map(el=>[+el.dataset.id,el.getBoundingClientRect()]))
-  if(leaveZoom){
+  if($('pair').open && (leaveZoom || !interactive())){
+    for(const el of $('pairCards').children) old.set(+el.dataset.id,el.getBoundingClientRect())
+    $('pair').close()
+  }
+  if(leaveZoom && $('focusView').open){
     for(const el of focusCards.querySelectorAll('button[data-id]')) old.set(+el.dataset.id,el.getBoundingClientRect())
     $('focusView').close()
   }
@@ -262,7 +273,7 @@ function render(animate=true,leaveZoom=false,move=null){
   const manualCollect=interactive() && phase==='collect' && !automatic(state)
   const extra=canPlay?tricks(state,hand):[]
   if(interactive() && canLowerCup(state)) extra.push({value:'double',text:'국진 쌍피로 내리기'})
-  const arranged=r.sort?manualOrder.filter(c=>hand.includes(c)):hand
+  const arranged=orderedHand()
   const tools=extra.map(o=>`<button data-play="${o.value}">${o.text}</button>`).join('')
   const hint=c=>!joining && r.hint===0 && matches(floor,c).length
   const canUse=c=>canPlay&&(!state.shaking||state.shaking===month(c))
@@ -329,9 +340,10 @@ function render(animate=true,leaveZoom=false,move=null){
     const origins=move.ids.map(id=>move.draw?oldDeck||deck:old.get(id)||origin||deck)
     cancelFlight=flyCards(move,origins,card,move.contact)
   }
+  if(reward?.stolen.length) flyPi(reward,old,card,displayName,state,muted?null:audio)
   for(const el of table.querySelectorAll('[data-id]')){
     const id=+el.dataset.id
-    if(move?.ids.includes(id)) continue
+    if(move?.ids.includes(id) || reward?.stolen.some(s=>s.id===id)) continue
     if(wasLive && !old.has(id) && id!==drawn && el.closest('#field')) continue
     const before=old.get(id) || (id===drawn?deck:origin||deck)
     const after=el.getBoundingClientRect()
@@ -345,13 +357,14 @@ function render(animate=true,leaveZoom=false,move=null){
 }
 function refreshClock(){
   if(atHome() || !$('clock')) return
-  const seconds=state.deadline?Math.max(0,Math.ceil((state.deadline-Date.now())/1000)):null
+  const seconds=state.deadline?Math.min(state.rules.seconds,Math.max(0,Math.ceil((state.deadline-Date.now())/1000))):null
   $('clock').textContent=seconds===null?'':seconds+'초'
   $('clock').classList.toggle('urgent',seconds!==null && seconds<=5)
   if($('focusView').open) $('focusStatus').querySelector('b').textContent=$('clock').textContent
+  if($('pair').open) $('pairClock').textContent=$('clock').textContent
 }
 setInterval(refreshClock,300)
-function schedule(){
+function schedule(hold=0){
   clearTimeout(timer)
   if(atHome() || !game || game.result || playing&&(!link.hosting||!connected)) return
   if(!automatic(game) && !isBot(game.turn)){
@@ -359,7 +372,7 @@ function schedule(){
     return
   }
   const delay=game.phase==='flip'?570:game.phase==='collect'?(game.call?1230:740):game.phase==='play'?1000:850
-  timer=setTimeout(()=>move(game.turn,bot(game)),delay)
+  timer=setTimeout(()=>move(game.turn,bot(game)),Math.max(delay,hold))
 }
 function update(next){
   const previous=state
@@ -375,6 +388,9 @@ function update(next){
   }
   const changed=dealt || previous.rev!==state.rev
   const move=dealt?null:placement(previous,state)
+  const reward=dealt?null:rewards(previous,state)
+  const hold=rewardDuration(reward)
+  if(changed) clearTimeout(decisionTimer)
   const contact=(interrupted=false)=>{
     if(move){
       const paired=move.targets.length>0
@@ -383,12 +399,15 @@ function update(next){
       if(state.turn===seat) vibrate(paired?19:8)
       if(state.choices.length && interactive()) turnChime(muted?null:audio,true)
     }
-    if(changed) focusDecision()
-    effects(state,previous,seat,displayName,muted?null:audio,dealt)
+    if(changed){
+      if(hold && camera && interactive()) decisionTimer=setTimeout(focusDecision,hold)
+      else focusDecision()
+    }
+    effects(state,previous,seat,displayName,muted?null:audio,dealt,reward)
   }
   // Keep an inspection open during other players' moves, until the next local action.
-  const leaveZoom=changed && $('focusView').open && (previous?.turn===seat || interactive() || state.result)
-  render(!dealt,leaveZoom,move && {...move,contact})
+  const leaveZoom=changed && (previous?.turn===seat || interactive() || state.result)
+  render(!dealt,leaveZoom,move && {...move,contact},reward)
   if(!cancelFlight) contact()
   if(dealt){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -396,14 +415,19 @@ function update(next){
         {opacity:0,transform:'translate(40px,-50px) rotate(16deg)'},{opacity:1,transform:'none'}
       ],{duration:230,delay:i*42,fill:'backwards'}))
   }
+  return hold
 }
 function sync(){
   game.substitutes=[...substitutes]
   const timed=game.rules.seconds && !game.result && !automatic(game) && game.turn<(playing?seats:1) && !substitutes.includes(game.turn)
   game.deadline=timed?Date.now()+game.rules.seconds*1000:0
-  update(structuredClone(view(game,seat)))
+  const hold=update(structuredClone(view(game,seat)))
+  if(timed && hold){
+    game.deadline+=hold
+    state.deadline=game.deadline
+  }
   if(playing) link.publish(game)
-  schedule()
+  schedule(hold)
 }
 function move(i,value){
   if(act(game,i,value)) sync()
@@ -422,14 +446,29 @@ function play(value){
   if(playing && !link.hosting) link.play(state,value)
   else move(seat,value)
 }
+function chooseField(id){
+  const hand=matchingHand(id)
+  if(!hand.length) return
+  if(hand.length===1) return play({hand:hand[0],field:id})
+  $('pairTarget').innerHTML=card(id)+'<span>선택한 바닥패 '+captionLabel(id)+'</span>'
+  $('pairCards').innerHTML=hand.map(c=>card(c,'','data-play="'+c+'"')).join('')
+  $('pairCards').onclick=e=>{
+    const button=e.target.closest('button[data-play]')
+    if(button) play({hand:+button.dataset.play,field:id})
+  }
+  $('pair').showModal()
+  refreshClock()
+}
 let focusView='hand',focusPlayer
 const focusCards=$('focusCards')
 function fitCards(){
   const n=focusCards.childElementCount
   if(!n) return
-  const gap=parseFloat(getComputedStyle(focusCards).gap)
+  const style=getComputedStyle(focusCards)
+  const gap=parseFloat(style.gap)
   // clientWidth rounds fractional viewport pixels up, which can wrap a whole card.
-  const availableWidth=focusCards.clientWidth-1,availableHeight=focusCards.clientHeight-5
+  const availableWidth=focusCards.clientWidth-2*parseFloat(style.paddingInlineStart)-1
+  const availableHeight=focusCards.clientHeight-2*parseFloat(style.paddingBlockStart)-5
   let width=0
   for(let cols=1;cols<=n;cols++){
     const rows=Math.ceil(n/cols)
@@ -441,7 +480,7 @@ function fitCards(){
 }
 new ResizeObserver(fitCards).observe(focusCards)
 function renderFocus(){
-  const {field,hand,players,won,phase,rules,result,choices}=state
+  const {field,players,won,phase,rules,result,choices}=state
   const view=focusView==='field' && interactive() && choices.length?'pick':focusView
   const guide=instruction()
   for(const button of $('focusTabs').children)
@@ -455,7 +494,7 @@ function renderFocus(){
     `<button data-player="${p}" aria-pressed="${p===i}"><bdi>${htmlName(p)}</bdi></button>`).join(''):''
   let cards=[],empty='아직 먹은 패가 없어요.'
   if(view==='hand'){
-    cards=rules.sort?manualOrder.filter(c=>hand.includes(c)):hand
+    cards=orderedHand()
     empty='남은 손패가 없어요.'
   }else if(view==='field'){
     cards=[...field].sort((a,b)=>a-b)
@@ -478,11 +517,14 @@ function renderFocus(){
   if(cards.length){
     focusCards.innerHTML=cards.map(c=>{
       // Reuse the board's legal moves, including shaking and manual sorting.
-      const source=(view==='pick'||view==='hand')?
-        table.querySelector((view==='pick'?'#field':'#hand')+' [data-id="'+c+'"]'):null
+      const source=(view==='pick'||view==='field'||view==='hand')?
+        table.querySelector((view==='hand'?'#hand':'#field')+' [data-id="'+c+'"]'):null
+      const playable=source?.hasAttribute('data-field')
       const canPlay=source?.hasAttribute('data-play')
       const lit=source?.classList.contains('match')
-      return card(c,lit?'lit':source && phase==='play' && guide && !canPlay?'inactive':'',canPlay?'data-play="'+c+'"':'')
+      const inactive=view==='hand' && phase==='play' && guide && !canPlay
+      const style=lit?'lit':inactive?'inactive':playable && rules.hint===1?'holdHint':''
+      return card(c,style,playable?'data-field="'+c+'"':canPlay?'data-play="'+c+'"':'')
     }).join('')
   }else focusCards.textContent=empty
   const loot=view==='mine'||opponent
@@ -540,6 +582,8 @@ function openFocus(view,source){
     {duration:270,easing:'cubic-bezier(.24,.72,.45,1)'})
 }
 focusCards.onclick=e=>{
+  const floor=e.target.closest('button[data-field]')
+  if(floor) return chooseField(+floor.dataset.field)
   const button=e.target.closest('button[data-play]')
   if(button) play(+button.dataset.play)
 }
@@ -639,7 +683,7 @@ function settlement(){
       ${row.pi?'피박 ':''}${row.light?'광박 ':''}${row.i!==row.payer?'고박 대납':''}</p>`).join('')}`
   $('detail').showModal()
 }
-let drag,previewed=false
+let drag,suppressTap=false
 const previewCards='#hand .card,#field .card'
 function previewCard(el){
   const loupe=$('loupe')
@@ -647,11 +691,11 @@ function previewCard(el){
   loupe.innerHTML=card(id)+'<b>'+captionLabel(id)+'</b>'
   loupe.classList.toggle('below',el.getBoundingClientRect().top<innerHeight*.48)
   loupe.hidden=false
-  previewed=true
+  suppressTap=true
   drag.preview=el
 }
 table.onclick=e=>{
-  if(previewed && e.detail) return
+  if(suppressTap && e.detail) return
   if(camera && !state.result){
     const hand=e.target.closest('#hand')
     if(hand && hand.querySelector('.card')) return openFocus('hand',hand)
@@ -667,6 +711,7 @@ table.onclick=e=>{
   if(loot) return details(+loot.closest('.player').querySelector('.profile').dataset.detail)
   const target=e.target.closest('button')
   if(!target) return
+  if(target.hasAttribute('data-field')) return chooseField(+target.dataset.field)
   if(target.id==='again') start(!matchOver(state))
   if(target.id==='settle') settlement()
   if(target.id==='chat' && chatAllowed()) $('talk').showModal()
@@ -684,7 +729,7 @@ table.oncontextmenu=e=>{
 }
 table.onpointerdown=e=>{
   if(drag || e.button!==0) return
-  previewed=false
+  suppressTap=false
   const el=e.target.closest(previewCards)
   if(!el) return
   el.setPointerCapture(e.pointerId)
@@ -693,8 +738,8 @@ table.onpointerdown=e=>{
   const sweep=el.matches('.manualCollect .taking')
   drag={x:e.clientX,y:e.clientY,el,id,floor,sweep,pointer:e.pointerId}
   drag.hold=setTimeout(()=>previewCard(el),350)
-  if(!floor && state.rules.hint!==2){
-    for(const node of table.querySelectorAll('#field .card')){
+  if((!floor || el.hasAttribute('data-field')) && state.rules.hint!==2){
+    for(const node of table.querySelectorAll(floor?'#hand .card':'#field .card')){
       if(month(+node.dataset.id)===month(id)){
         el.classList.add('pressed')
         node.classList.add('pressed')
@@ -740,7 +785,7 @@ table.onpointerup=e=>{
   if(sweep){
     if(dy>24) play('collect')
   }else if(floor){
-    return
+    suppressTap=Math.hypot(dx,dy)>15
   }else if(state.rules.sort && Math.abs(dx)>18 && Math.abs(dx)>Math.abs(dy)){
     const cards=[...table.querySelectorAll('#hand .card')]
     const current=cards.map(c=>+c.dataset.id)
@@ -797,6 +842,7 @@ function refreshHome(){
 }
 function showHome(){
   clearTimeout(timer)
+  clearTimeout(decisionTimer)
   cancelFlight?.()
   cancelFlight=null
   clearEffects()

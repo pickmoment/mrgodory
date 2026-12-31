@@ -1,4 +1,5 @@
 import {rules,sections,presets,presetName,defaultGoal,moneyFields,won,bankruptcyOptions} from './rules.js'
+import {bonusFace} from './art.js'
 
 const $=id=>document.getElementById(id)
 const sizes=[2,3,4,5]
@@ -43,6 +44,12 @@ export function settings(current,{min=2,locked=false,apply,room=false}={}){
     $('bankruptcyNote').textContent=bankruptcyOptions[draft.bankruptcy][1]
     if(!locked) $('startMoney').min=draft.bankruptcy?1:0
   }
+  function showBonus(){
+    const count=draft.bonusDouble+draft.bonusTriple
+    const cards=Array.from({length:count},(_,i)=>'<span class="card">'+bonusFace(48+i,{rules:draft})+'</span>').join('')
+    $('bonusPreview').innerHTML=count?
+      `<div>${cards}</div>보너스 ${count}장 포함 · 총 ${48+count}장`:'보너스 없이 기본 48장'
+  }
   const draw=()=>{
     const name=presetName(draft,size)
     editor.innerHTML=locked?`<p class="ruleNote">${size}명 · ${name} · ${room?'방장이 정한 규칙입니다.':'진행 중에는 변경할 수 없습니다.'}</p>`:
@@ -69,9 +76,11 @@ export function settings(current,{min=2,locked=false,apply,room=false}={}){
       section.innerHTML=`<summary>${title}</summary>`+items.map(([key,label,,values])=>
         `<label>${label}${locked?`<strong>${values[draft[key]]}</strong>`:
         `<select data-key="${key}">${Object.entries(values).map(([k,v])=>`<option value="${k}" ${draft[key]===+k?'selected':''}>${v}</option>`).join('')}</select>`}</label>`
+        +(key==='bonusTriple'?'<div id="bonusPreview" role="status"></div>':'')
       ).join('')
       editor.append(section)
     }
+    showBonus()
     $('saveHouse').textContent='우리 집 규칙에 저장'
   }
   draw()
@@ -110,6 +119,7 @@ export function settings(current,{min=2,locked=false,apply,room=false}={}){
     const key=e.target.dataset.key
     if(key) draft=rules({...draft,[key]:+e.target.value})
     if(key==='bankruptcy') showBankruptcy()
+    if(key==='bonusDouble'||key==='bonusTriple') showBonus()
     for(const button of editor.querySelectorAll('[data-preset]'))
       button.setAttribute('aria-pressed',String(button.dataset.preset===presetName(draft,size)))
     $('saveHouse').textContent='우리 집 규칙에 저장'

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup,placement,label} from './game.js'
-import {faces,back,deckArt} from './art.js'
+import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup,placement,rewards,label} from './game.js'
+import {faces,back,deckArt,bonusFace} from './art.js'
 import {rules,fields,encode,decode,presets,presetName} from './rules.js'
 
 test('기본 화투 48장과 뒷면의 그림 참조가 모두 유효하다',()=>{
@@ -44,6 +44,81 @@ test('손패와 뒤집은 패의 짝은 내려놓기 직전 바닥을 기준으�
   assert.deepEqual(step(8),{ids:[8],targets:[],draw:false})
   assert.deepEqual(step('tick'),{ids:[13],targets:[12],draw:true})
   assert.equal(placement(g,g),null)
+})
+
+test('바닥패를 먼저 고르면 손패와 바닥패 선택을 한 수로 처리한다',()=>{
+  const g=deal()
+  g.field=[0,1,8]
+  g.hands[0]=[2,3,9]
+  g.deck=[20,12]
+  const before=structuredClone(g)
+  assert.ok(act(g,0,{hand:3,field:0}))
+  assert.equal(g.rev,1)
+  assert.equal(g.phase,'flip')
+  assert.deepEqual(g.choices,[])
+  assert.deepEqual(g.take,[3,0])
+  assert.deepEqual(g.hands[0],[2,9])
+  assert.deepEqual(placement(before,g),{ids:[3],targets:[0],draw:false})
+  assert.ok(act(g,0,'tick'))
+  assert.ok(act(g,0,'tick'))
+  assert.deepEqual(g.won[0],[3,0])
+  assert.deepEqual(g.field,[1,8,12])
+})
+
+test('바닥패부터 골라도 뻑, 따닥, 뻑 먹기와 뒤집은 패 선택은 손패부터 낼 때와 같다',()=>{
+  for(const [field,draw] of [[[1],2],[[1,2],3],[[1,2,3],8],[[1,8,9],10]]){
+    const g=deal()
+    g.hands[0]=[0,12]
+    g.field=field
+    g.deck=[16,draw]
+    const normal=structuredClone(g)
+    assert.ok(act(normal,0,0))
+    if(normal.phase==='pick') assert.ok(act(normal,0,1))
+    assert.ok(act(g,0,{hand:0,field:1}))
+    assert.ok(act(g,0,'tick'))
+    assert.ok(act(normal,0,'tick'))
+    assert.deepEqual(g,{...normal,rev:g.rev})
+  }
+})
+
+test('없는 패, 다른 달, 흔들기 제한에 어긋나는 바닥패 선택은 판을 바꾸지 않는다',()=>{
+  const g=deal()
+  g.hands[0]=[0,4,5,6]
+  g.field=[1,8]
+  const before=structuredClone(g)
+  for(const value of [{hand:0,field:2},{hand:3,field:1},{hand:0,field:8},{hand:'shake2',field:1}]){
+    assert.equal(act(g,0,value),false)
+    assert.deepEqual(g,before)
+  }
+  assert.ok(act(g,0,'shake2'))
+  const shaking=structuredClone(g)
+  assert.equal(act(g,0,{hand:0,field:1}),false)
+  assert.deepEqual(g,shaking)
+})
+
+test('피 뺏기 연출은 실제로 넘어온 패만 순서대로 표시하고, 점수 공개 규칙을 따른다',()=>{
+  const g=deal()
+  g.won=[[2,3,6,7,10,11,14,15],[22,25,26],[41,33]]
+  Object.assign(g,{phase:'collect',field:[18,19,32],take:[18,19],steal:2})
+  const before=structuredClone(view(g,0))
+  assert.ok(act(g,0,'tick'))
+  const after=structuredClone(view(g,0))
+  const stolen=[{id:22,from:1},{id:41,from:2},{id:26,from:1}]
+  assert.deepEqual(rewards(before,after),{to:0,stolen,add:5,total:5,combo:undefined,cards:[]})
+  assert.equal(rewards(after,after),null)
+  after.rules.display=1
+  assert.deepEqual(rewards(before,after),{to:0,stolen})
+  after.rules.display=2
+  assert.equal(rewards(before,after),null)
+})
+
+test('상대에게 피가 없으면 뺏기 없이 완성한 족보만 보여 준다',()=>{
+  const g=deal()
+  g.won=[[4,12],[5],[32]]
+  Object.assign(g,{phase:'collect',field:[29,31,8],take:[29,31],steal:1})
+  const before=structuredClone(view(g,0))
+  assert.ok(act(g,0,'tick'))
+  assert.deepEqual(rewards(before,view(g,0)),{to:0,stolen:[],add:5,total:5,combo:'고도리',cards:[4,12,29]})
 })
 
 test('폭탄 세 장은 한 번에 내고, 손패 없이 뒤집을 때는 낸 패가 없다',()=>{
@@ -320,6 +395,43 @@ test('흔들기, 폭탄과 추가 뒤집기',()=>{
   assert.equal(g.skips[0],1)
 })
 
+test('보너스 쌍피와 삼피 36가지 조합의 장수, 점수, 연속 뒤집기와 규칙 공유',()=>{
+  const codes=new Set()
+  for(let d=0;d<=5;d++) for(let t=0;t<=5;t++){
+    const g=deal(1,0,2,undefined,{bonusDouble:d,bonusTriple:t})
+    const code=encode(g.rules)
+    codes.add(code)
+    assert.deepEqual(decode(code),g.rules)
+    const extras=g.deck.filter(id=>id>=48)
+    assert.equal(extras.length,d+t)
+    assert.equal(new Set(extras).size,d+t)
+    assert.ok(g.deck[0]<48)
+    assert.equal(score(extras,g).pi,d*2+t*3)
+    for(const id of extras) assert.match(bonusFace(id,g),id<48+d?/>쌍피</:/>삼피</)
+    g.phase='flip'
+    g.deck=[7,8,...extras]
+    assert.ok(act(g,0,'tick'))
+    assert.equal(g.drawn,8)
+    assert.deepEqual(g.won[0],extras.reverse())
+  }
+  assert.equal(codes.size,36)
+  assert.equal(rules({bonusDouble:6}).bonusDouble,0)
+  assert.equal(rules({bonusTriple:-1}).bonusTriple,0)
+})
+
+test('이전 보너스피 설정과 친구 방 코드를 같은 조합으로 읽는다',()=>{
+  for(const [bonus,bonusDouble,bonusTriple] of [[0,0,0],[1,2,0],[2,1,1]]){
+    const r=rules({bonusDouble,bonusTriple})
+    assert.deepEqual(rules({bonus}),r)
+    const old=encode(rules()).split('')
+    old[8]=String(bonus)
+    assert.deepEqual(decode(old.join('')),r)
+    assert.equal(encode(r),old.join(''))
+  }
+  const g={rules:rules({bonusDouble:2})}
+  assert.notEqual(bonusFace(48,g),bonusFace(49,g))
+})
+
 test('국진 선택과 연속 보너스',()=>{
   const g=deal(1,0,3,undefined,{cup:2,bonus:2})
   g.field=[33]
@@ -469,7 +581,7 @@ test('무작위 규칙으로 1000판 완주 및 48장과 보너스피 보존',()
       assert.ok(act(g,g.turn,bot(g)))
       assert.ok(g.rev<120)
       const cards=[...g.deck,...g.field,...g.hands.flat(),...g.won.flat()]
-      assert.equal(cards.length,config.bonus && g.phase!=='join'?50:48)
+      assert.equal(cards.length,48+(g.phase==='join'?0:config.bonusDouble+config.bonusTriple))
       assert.equal(new Set(cards).size,cards.length)
       assert.equal(g.balance.reduce((a,b)=>a+b),0)
     }

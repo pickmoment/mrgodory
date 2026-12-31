@@ -1,5 +1,13 @@
 // The order is also the compact wire format for MyRelay.
 const toggle={0:'끄기',1:'켜기'}
+export const maxBonus=5
+const counts=Object.fromEntries(Array.from({length:maxBonus+1},(_,n)=>[n,n+'장']))
+// Keep all 36 pairs in the original one-character bonus slot. The first
+// three values are also used in saved settings from earlier versions.
+const packs=[[0,0],[2,0],[1,1]]
+for(let d=0;d<=maxBonus;d++) for(let t=0;t<=maxBonus;t++){
+  if(!packs.some(([a,b])=>a===d && b===t)) packs.push([d,t])
+}
 export const sections=[
   ['광팔이와 참가',[
     ['lightPrice','광 한 장',1,{1:'1점',2:'2점',3:'3점'}],
@@ -11,7 +19,8 @@ export const sections=[
   ]],
   ['패와 특수 규칙',[
     ['cup','국진 · 9월 술잔',3,{0:'열끗 고정',1:'쌍피 고정',2:'획득 시 선택',3:'중간 변경'}],
-    ['bonus','보너스피',0,{0:'없음',1:'쌍피 두 장',2:'쌍피와 삼피'}],
+    ['bonusDouble','보너스 쌍피',0,counts],
+    ['bonusTriple','보너스 삼피',0,counts],
     ['shake','흔들기',1,{0:'없음',1:'한 번',2:'여러 번'}],
     ['bomb','폭탄',1,{0:'없음',1:'허용',2:'흔들기 배수도 적용'}],
     ['four','총통',0,{0:'다시 나누기',1:'즉시 승리 · 10점',2:'계속 진행'}],
@@ -64,6 +73,10 @@ export const presets={
   '실전 고스톱':{...defaults,shake:2,bomb:2,firstP:1,stack:1,flip:1,collect:1,sort:1,hint:2,display:1,ai:0}
 }
 export function rules(input={}){
+  if(input?.bonus===1 || input?.bonus===2){
+    const [bonusDouble,bonusTriple]=packs[input.bonus]
+    input={bonusDouble,bonusTriple,...input}
+  }
   const result=Object.fromEntries(fields.map(([key,,fallback,values])=>{
     const v=input?.[key]
     return [key,Number.isInteger(v)&&Object.hasOwn(values,v)?v:fallback]
@@ -77,9 +90,13 @@ export function rules(input={}){
   return Object.freeze(result)
 }
 // Keep the former auto-sale flag at position 4 so other relay fields stay aligned.
-const wireKeys=fields.map(([key])=>key)
+const wireKeys=fields.map(([key])=>key).filter(key=>key!=='bonusTriple')
 wireKeys.splice(4,0,null)
-const ruleCode=input=>wireKeys.map(k=>k===null?'1':input[k].toString(36)).join('')
+const ruleCode=input=>wireKeys.map(k=>{
+  if(k===null) return '1'
+  if(k==='bonusDouble') return packs.findIndex(([d,t])=>d===input.bonusDouble && t===input.bonusTriple).toString(36)
+  return input[k].toString(36)
+}).join('')
 export function encode(input){
   const code=ruleCode(input)
   if(!input.bankruptcy && input.startMoney===defaults.startMoney && input.pointValue===defaults.pointValue) return code
@@ -88,7 +105,10 @@ export function encode(input){
 export function decode(code){
   if(typeof code!=='string'||code.split('.')[0].length!==wireKeys.length) throw Error('판 규칙 버전을 확인하세요.')
   const [,startMoney,pointValue,bankruptcy]=code.split('.')
-  const r=rules({...Object.fromEntries(wireKeys.flatMap((k,i)=>k===null?[]:[[k,parseInt(code[i],36)]])),
+  const input=Object.fromEntries(wireKeys.flatMap((k,i)=>k===null?[]:[[k,parseInt(code[i],36)]]))
+  const pair=packs[input.bonusDouble]
+  if(!pair) throw Error('잘못된 보너스피 설정입니다.')
+  const r=rules({...input,bonusDouble:pair[0],bonusTriple:pair[1],
     startMoney:Number(startMoney),pointValue:Number(pointValue),bankruptcy:Number(bankruptcy)})
   if(encode(r)!==code) throw Error('잘못된 판 규칙입니다.')
   return r
