@@ -29,31 +29,57 @@ function shuffle(deck){
   return deck
 }
 const four=cards=>cards.some(c=>matches(cards,c).length===4)
-export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={},carry=1) {
+const broke=(r,points)=>r.startMoney+points*r.pointValue<=0
+export const eliminated=(g,i)=>g.rules.bankruptcy===2 && broke(g.rules,g.opening[i])
+export function matchOver(g){
+  if(!g.result) return false
+  const r=g.rules
+  if(r.bankruptcy===3) return g.balance.some(points=>broke(r,points))
+  return r.bankruptcy===2 && g.balance.filter(points=>!broke(r,points)).length<3
+}
+export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={},carry=1,refills=Array(size).fill(0)) {
   if(!Number.isInteger(size)||size<3||size>5) throw Error('3~5인만 가능합니다.')
   const r=rules(config)
   const deck=shuffle(Array.from({length:48},(_,i)=>i))
-  const order=Array.from({length:size},(_,i)=>(first+i)%size)
-  const hands=order.map(()=>{
+  // Keep seat numbers stable for spectators, the relay and cumulative scores.
+  const seats=Array.from({length:size},(_,i)=>i)
+  const order=seats.map(i=>(first+i)%size).filter(i=>r.bankruptcy!==2 || !broke(r,balance[i]))
+  if(order.length<3) throw Error('참가할 수 있는 사람이 3명 미만입니다.')
+  const joining=order.length>3
+  const hands=seats.map(i=>{
+    if(!order.includes(i)) return []
     const h=deck.splice(0,7)
     return r.sort?h:h.sort((a,b)=>a-b)
   })
   const field=deck.splice(0,6)
-  if(!r.four && [field,...hands].some(four)) return deal(round,first,size,balance,r,carry)
-  const zeros=()=>order.map(()=>0)
-  const g={round,rev:0,turn:size===3?first:order[1],deck,field,hands,won:order.map(()=>[]),go:zeros(),
-    players:size===3?order:[first],waiting:size===3?[]:order.slice(1),sales:[],balance:[...balance],
-    thresholds:order.map(()=>r.goal),phase:size===3?'play':'join',choices:[],take:[],call:'',result:null,
-    rules:r,carry,cup:r.cup,shakes:zeros(),shown:order.map(()=>[]),skips:zeros(),turns:zeros(),
+  if(!r.four && [field,...hands].some(four)) return deal(round,first,size,balance,r,carry,refills)
+  const zeros=()=>seats.map(()=>0)
+  const g={round,rev:0,turn:joining?order[1]:order[0],deck,field,hands,won:seats.map(()=>[]),go:zeros(),
+    players:joining?[order[0]]:order,waiting:joining?order.slice(1):[],sales:[],balance:[...balance],refills:[...refills],
+    thresholds:seats.map(()=>r.goal),phase:joining?'join':'play',choices:[],take:[],call:'',result:null,
+    rules:r,carry,cup:r.cup,shakes:zeros(),shown:seats.map(()=>[]),skips:zeros(),turns:zeros(),
     ppuk:{},steal:0,lastGo:-1,opening:[...balance]}
-  if(size===3) begin(g)
+  if(!joining) begin(g)
   return g
 }
 export function nextDeal(g){
+  if(matchOver(g)) throw Error('파산 규칙에 따라 게임이 끝났습니다.')
   const first=g.players[0],size=g.hands.length
   const leader=g.rules.rotate?(first+1)%size:g.result.winner<0?first:g.result.winner
   const carry=g.result.winner<0 && g.rules.draw?(g.rules.stack?g.carry*2:2):1
-  return deal(g.round+1,leader,size,g.balance,g.rules,Math.min(carry,g.rules.cap||Number.MAX_SAFE_INTEGER))
+  const refills=g.balance.map((_,i)=>funds(g,i).refills)
+  return deal(g.round+1,leader,size,g.balance,g.rules,Math.min(carry,g.rules.cap||Number.MAX_SAFE_INTEGER),refills)
+}
+// All transfers already update the point balances, including sales and first ppuk.
+export function funds(g,i){
+  const {startMoney,pointValue}=g.rules
+  const points=g.balance[i]-g.opening[i]
+  const total=g.balance[i]*pointValue
+  // Only carry prior refills in state. Reopening settlement must never credit a player twice.
+  const previous=g.refills?.[i]??0
+  const before=startMoney*(1+previous)+total
+  const added=g.result && g.rules.bankruptcy===1 && before<=0?Math.floor(-before/startMoney)+1:0
+  return {points,change:points*pointValue,total,balance:before+added*startMoney,refills:previous+added,added}
 }
 export function sale(cards,r,forced=false){
   const eligible=!forced || r.forced

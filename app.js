@@ -1,7 +1,7 @@
-import {act,bot,deal,view,score,month,label,matches,group,sale,tricks,nextDeal,automatic,kind} from './game.js'
+import {act,bot,deal,view,score,month,label,matches,group,sale,tricks,nextDeal,automatic,kind,funds,eliminated,matchOver} from './game.js'
 import {faces,back} from './art.js'
-import {room} from './room.js'
-import {presetName,saleText} from './rules.js'
+import {room,playerName} from './room.js'
+import {presetName,saleText,won,moneySummary,encode} from './rules.js'
 import {preferences,settings} from './settings.js'
 import {effects,celebrate} from './effects.js'
 
@@ -10,15 +10,54 @@ const table=$('table')
 let game,state,seat=0,link=null,seats=1,playing=false,connected=false,timer
 let substitutes=[],roomConfig={...preferences},manualOrder=[],bubbleTimer
 const visible=()=>state.rules.display===0||state.result
-const chatAllowed=()=>playing && connected && state.rules.advice && state.sales.length && state.phase!=='join'
+const chatAllowed=()=>playing && connected && state.rules.advice && state.counts.length>3 && state.phase!=='join'
 function bonusFace(id){
   const triple=kind(id,state)==='삼'
   return `<svg viewBox="0 0 63 99" aria-hidden="true"><rect width="63" height="99" fill="#f9e7ba"/><circle cx="31.5" cy="49" r="27" fill="${triple?'#233f88':'#b72921'}"/><text x="31.5" y="56" font-size="21" font-weight="bold" text-anchor="middle" fill="#ffe9ac">${triple?'삼':'쌍'}피</text></svg>`
 }
 let audio,muted=localStorage.getItem('mute')==='1'
-const names=['나','매화','단풍','난초','모란']
-const nameOf=i=>i===seat?'나':playing&&i<seats?(i===0?'방장':'손님 '+i):names[i]
+let myName=playerName(localStorage.getItem('godory.name')),roomNames=[]
+const botNames=['','매화','단풍','난초','모란']
+const role=i=>i===0?'방장':'손님 '+i
+const displayName=i=>i===seat?myName||'나':playing&&i<seats?roomNames[i]||role(i):botNames[i]
+// Table templates use names in both text and double-quoted attributes.
+const htmlName=i=>displayName(i).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+function refreshName(){
+  for(const el of document.querySelectorAll('.editName b')) el.textContent=myName||'나'
+}
+refreshName()
+document.addEventListener('click',e=>{
+  if(!e.target.closest('.editName')) return
+  $('nickname').value=myName
+  $('nickname').setCustomValidity('')
+  $('profile').showModal()
+  $('nickname').select()
+})
+$('nickname').oninput=()=>$('nickname').setCustomValidity('')
+$('rename').onsubmit=e=>{
+  e.preventDefault()
+  const input=$('nickname')
+  const name=playerName(input.value)
+  if(input.value.trim() && !name){
+    input.setCustomValidity('표시할 이름을 1~8자로 입력해 주세요.')
+    input.reportValidity()
+    return
+  }
+  myName=name
+  localStorage.setItem('godory.name',myName)
+  link?.rename(myName)
+  refreshName()
+  $('profile').close()
+  if($('detail').open && $('detail').querySelector('.editName')) details(seat)
+  render(false)
+}
 const signed=n=>(n>0?'+':'')+n
+const signedWon=n=>(n>0?'+':'')+won(n)
+function myBalance(){
+  const {balance,change,added}=funds(state,seat)
+  const note=added?' · 리필 '+added+'회':state.result?' ('+signedWon(change)+')':''
+  return `<span class="wallet">잔액 ${won(balance)}${note}</span>`
+}
 const isBot=i=>i>=(playing?seats:1) || state.substitutes?.includes(i)
 const interactive=()=>state.turn===seat && (!playing || connected && !isBot(seat))
 const soundIcon=()=>{
@@ -81,11 +120,11 @@ function player(i){
   const mine=i===seat, active=state.turn===i && !state.result
   const s=score(state.won[i],state)
   return `<div class="player ${mine?'mine':''} ${active?'active':''}" id="p${i}">
-    <button class="profile" data-detail="${i}" aria-label="${nameOf(i)} 획득패 보기">
+    <button class="profile" data-detail="${i}" aria-label="${htmlName(i)} 획득패 보기${mine?' 및 이름 설정, 잔액 '+won(funds(state,i).balance):''}">
       <span class="portrait">${faces[[0,4,36,16,20][i]]}</span>
-      <span class="name">${i===state.players[0]?'<i>선</i> ':''}${nameOf(i)}${isBot(i)?'<small>컴퓨터</small>':''}</span>
+      <span class="name">${i===state.players[0]?'<i>선</i> ':''}<bdi>${htmlName(i)}</bdi>${isBot(i)?'<small>컴퓨터</small>':''}</span>
       ${visible()?'<strong>'+s.base+'점</strong>':''}${state.go[i]?`<em>${state.go[i]}고</em>`:''}
-      ${stats(i)}
+      ${stats(i)}${mine?myBalance():''}
     </button>
     ${mine?'':`<div class="hidden-hand">${Array.from({length:state.counts[i]},()=>'<span class="card">'+back+'</span>').join('')}</div>`}
     <div class="loot">${state.rules.display===2&&!state.result?'':collected(state.won[i])}</div>
@@ -93,18 +132,18 @@ function player(i){
 }
 function message(){
   const {turn,call,phase,result}=state
-  if(result) return result.winner<0?'나가리':nameOf(result.winner)+(result.total?' 총통':' 승리')+' · '+result.points+'점'
+  if(result) return result.winner<0?'나가리':htmlName(result.winner)+(result.total?' 총통':' 승리')+' · '+result.points+'점'
   if(playing && !connected) return '연결 확인 중'
-  if(phase==='join') return interactive()?'이번 판 치실래요?':nameOf(turn)+' 선택 중'
-  if(phase==='decide') return turn===seat?'고, 스톱?':nameOf(turn)+' 고민 중'
-  if(phase==='cup') return interactive()?'국진 선택':nameOf(turn)+' 국진 선택 중'
+  if(phase==='join') return interactive()?'이번 판 치실래요?':htmlName(turn)+' 선택 중'
+  if(phase==='decide') return turn===seat?'고, 스톱?':htmlName(turn)+' 고민 중'
+  if(phase==='cup') return interactive()?'국진 선택':htmlName(turn)+' 국진 선택 중'
   if(phase==='collect' && interactive() && !automatic(state)) return call||'패를 내 쪽으로 쓸어주세요'
   if(phase==='flip' && interactive() && !automatic(state)) return call||'더미를 눌러주세요'
   if(phase==='collect') return call || (state.take.length?'패를 걷습니다':'아쉽네요')
   if(phase==='flip') return call||'더미를 뒤집습니다'
   if(state.shaking) return call+' 한 장 내기'
-  if(state.choices.length) return turn===seat?'가져올 패를 고르세요':nameOf(turn)+' 선택 중'
-  return (call?call+'　':'')+(turn===seat?'내 차례':nameOf(turn)+' 차례')
+  if(state.choices.length) return turn===seat?'가져올 패를 고르세요':htmlName(turn)+' 선택 중'
+  return (call?call+'　':'')+(turn===seat?'내 차례':htmlName(turn)+' 차례')
 }
 function field(){
   const {field,choices,played,drawn,take}=state
@@ -126,9 +165,11 @@ function render(animate=true){
   $('mode').textContent=state.counts.length+'인 '+(playing?'친구':'연습')+' · '+round+'판'
   $('mode').title='판 규칙 · '+presetName(state.rules)
   const joining=phase==='join'
+  const over=matchOver(state)
+  const out=eliminated(state,seat)
   const sitting=state.players.includes(seat)
   const bottom=sitting||joining?seat:state.players[0]
-  const others=joining?state.counts.map((_,i)=>(seat+i+1)%state.counts.length).slice(0,-1)
+  const others=joining?state.counts.map((_,i)=>(seat+i+1)%state.counts.length).slice(0,-1).filter(i=>!eliminated(state,i))
     :[1,2].map(n=>state.players[(state.players.indexOf(bottom)+n)%3])
   const r=state.rules
   const quote=sale(hand,r)
@@ -143,10 +184,10 @@ function render(animate=true){
   const order=Array.from({length:state.counts.length},(_,i)=>(state.players[0]+i)%state.counts.length)
   const roster=order.map(i=>{
     const sold=state.sales.find(s=>s.i===i)
-    const status=sold?'빠짐 +'+sold.price*payers:state.players[0]===i?'선':state.players.includes(i)?'참가':state.turn===i?'선택 중':'대기'
-    return `<span class="${state.turn===i?'now':''}">${nameOf(i)}<b>${status}</b></span>`
+    const status=eliminated(state,i)?'파산 관전':sold?'빠짐 +'+sold.price*payers:state.players[0]===i?'선':state.players.includes(i)?'참가':state.turn===i?'선택 중':'대기'
+    return `<span class="${state.turn===i?'now':''}"><bdi>${htmlName(i)}</bdi><b>${status}</b></span>`
   }).join('')
-  const sales=state.sales.map(s=>`<button data-detail="${s.i}">${nameOf(s.i)} · ${s.price?'광팔이 +'+s.price*payers:'쉬는 중'}</button>`).join('')
+  const sales=state.sales.map(s=>`<button data-detail="${s.i}"><bdi>${htmlName(s.i)}</bdi> · ${s.price?'광팔이 +'+s.price*payers:'쉬는 중'}</button>`).join('')
   table.innerHTML=`
     <section class="others ${joining?'opening':''}">${others.map(player).join('')}</section>
     <section class="center">
@@ -157,17 +198,17 @@ function render(animate=true){
       <div id="field" class="${groups>8?'dense':groups>6?'busy':''}">${field()}</div>
       <div id="stock">${manualFlip?'<button class="card deck manual" aria-label="더미 뒤집기" data-play="flip">'+back+'</button>':'<div class="card deck">'+(state.left?back:'')+'</div>'}<b>${state.left}장</b></div>`}
     </section>
-    <div class="prompt ${tools?'special':''}"><span role="status">${message()}<b id="clock"></b></span>
+    <div class="prompt ${tools?'special':''}"><span role="status">${over?'게임 종료':message()}<b id="clock"></b></span>
     ${tools}
     ${interactive()&&phase==='cup'?'<button data-play="animal">열끗</button><button class="gold" data-play="double">쌍피</button>':''}
     ${manualCollect?'<button class="gold" data-play="collect">걷기</button>':''}
-    ${result?'<button id="settle">정산</button>':''}
+    ${result?`<button id="settle">${over?'최종 순위':'정산'}</button>`:''}
     ${joining && interactive()?`<button data-play="out">${quote.price?'팔기 +'+quote.price*payers:'쉬기'}</button><button class="gold" data-play="in">참가</button>`:''}
     ${deciding?'<button class="red" data-play="go">고!</button><button class="gold" data-play="stop">스톱</button>':''}
-    ${result && (!playing||link?.hosting)?'<button class="gold" id="again">다음 판</button>':''}
+    ${result && (!playing||link?.hosting)?`<button class="gold" id="again">${over?'새 게임':'다음 판'}</button>`:''}
     </div>
     ${player(bottom)}
-    <section id="hand" class="${canPlay?'ready':''}">${!sitting&&!joining?'<span>이번 판은 관전 중'+(visible()?' · 내 누적 '+signed(state.balance[seat])+'점':'')+'</span>':arranged.map(c=>card(c,(hint(c)||state.shaking===month(c)&&canPlay)?'match':'',canUse(c)?'data-play="'+c+'"':'')).join('')}</section>`
+    <section id="hand" class="${canPlay?'ready':''}">${out||(!sitting&&!joining)?`<button data-detail="${seat}">${out?'파산으로 관전 중':'이번 판은 관전 중'}${visible()?' · 내 누적 '+signed(state.balance[seat])+'점':''}${myBalance()}</button>`:arranged.map(c=>card(c,(hint(c)||state.shaking===month(c)&&canPlay)?'match':'',canUse(c)?'data-play="'+c+'"':'')).join('')}</section>`
   table.classList.toggle('manualCollect',!!manualCollect)
   refreshClock()
   if(!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -212,7 +253,7 @@ function update(next){
     $('bubble').hidden=true
   }
   render(!dealt)
-  effects(state,previous,seat,nameOf,muted?null:audio,dealt)
+  effects(state,previous,seat,displayName,muted?null:audio,dealt)
   if(dealt){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       table.querySelectorAll('#hand .card,#field .card').forEach((el,i)=>el.animate([
@@ -256,8 +297,12 @@ function details(i){
   const payers=state.rules.allPay?3:2
   const cards=state.rules.display===2&&!state.result?'종료 후 공개합니다.':collected(state.won[i],true)||'아직 가져온 패가 없어요.'
   const shown=state.shown[i]
-  $('detail').innerHTML=`<form method="dialog"><h2>${nameOf(i)} ${visible()?'· '+s.base+'점':''}<button>닫기</button></h2></form>
-    ${visible()?'<p>누적 '+signed(state.balance[i])+'점</p>':''}
+  const cash=funds(state,i)
+  $('detail').innerHTML=`<form method="dialog"><h2>${htmlName(i)} ${visible()?'· '+s.base+'점':''}<button>닫기</button></h2></form>
+    ${i===seat?'<button class="editName">내 이름 설정</button>':''}
+    <p>${moneySummary(state.rules)}<br><strong>잔액 ${won(cash.balance)}</strong> · 이번 판 ${signedWon(cash.change)}
+      <br>누적 손익 ${signedWon(cash.total)}${visible()?' ('+signed(state.balance[i])+'점)':''}
+      ${cash.refills?`<br>누적 리필 ${cash.refills}회 · ${won(cash.refills*state.rules.startMoney)}`:''}</p>
     ${sold?`광팔이 · ${sold.price}점 × ${payers}명 = +${sold.price*payers}점
       <p>${sold.forced?'자동으로 빠짐 · ':''}${state.rules.reveal?'손패 전체':'판매패만 공개'}</p>${collected(sold.shown,true)}`:
     `<p>${stats(i)}</p><h3>${visible()?s.bonuses.join(' · '):''}</h3>
@@ -266,25 +311,49 @@ function details(i){
 }
 function settlement(){
   const g=state,r=g.result
+  const over=matchOver(g)
+  const order=g.balance.map((_,i)=>i)
+  if(over) order.sort((a,b)=>g.balance[b]-g.balance[a])
+  const notices=[]
+  for(const i of order){
+    const cash=funds(g,i)
+    if(cash.added) notices.push(`${htmlName(i)} · 리필 ${cash.added}회 (+${won(cash.added*g.rules.startMoney)})`)
+    if(cash.balance<=0 && !eliminated(g,i)) notices.push(htmlName(i)+' · 파산'+(over?'':g.rules.bankruptcy===2?' → 다음 판부터 관전':' → 계속 진행'))
+  }
+  if(over) notices.push(g.rules.bankruptcy===2?'참가자가 3명 미만이라 게임이 끝났습니다.':'파산자가 나와 게임이 끝났습니다.')
   const factors=[]
   if(g.carry>1) factors.push('나가리 ×'+g.carry)
   if(r.goFactor>1) factors.push('고 ×'+r.goFactor)
   if(g.shakes[r.winner]) factors.push('흔들기 ×'+2**g.shakes[r.winner])
   if(r.winner>=0 && g.rules.animals && score(g.won[r.winner],g).animal>=7) factors.push('멍따 ×2')
   if(g.rules.cap) factors.push('최대 '+g.rules.cap+'배')
-  $('detail').innerHTML=`<form method="dialog"><h2>이번 판 정산<button>닫기</button></h2></form>
-    <h3>${message()}</h3><p>${factors.join(' · ')}</p>
-    ${r.rows.map(row=>`<p>${nameOf(row.payer)} → ${nameOf(r.winner)}　
-      ${r.base}점 × ${row.factor} = ${r.base*row.factor}점
-      ${row.pi?'피박 ':''}${row.light?'광박 ':''}${row.i!==row.payer?'고박 대납':''}</p>`).join('')}
-    <h3>광팔이와 첫뻑 포함</h3>
-    ${g.balance.map((value,i)=>`<p>${nameOf(i)}　${signed(value-g.opening[i])}점 · 누적 ${signed(value)}점</p>`).join('')}`
+  $('detail').innerHTML=`<form method="dialog"><h2>${over?'최종 순위':'이번 판 정산'}<button>닫기</button></h2></form>
+    <h3>${message()}</h3><p>${moneySummary(g.rules)}</p>
+    ${notices.length?`<p class="bankruptcyNotice">${notices.join('<br>')}</p>`:''}
+    <table class="balances">
+      <thead><tr><th>이름</th><th>이번 판</th><th>잔액</th></tr></thead>
+      <tbody>${order.map(i=>{
+        const value=g.balance[i]
+        const rank=over?1+g.balance.filter(v=>v>value).length:0
+        const cash=funds(g,i)
+        return `<tr class="${i===seat?'self':''}">
+          <th scope="row">${over?rank+'위 ':''}${htmlName(i)}<small>${eliminated(g,i)?'관전 · ':''}누적 ${signed(value)}점</small></th>
+          <td class="${cash.change>0?'gain':cash.change<0?'loss':''}">${signedWon(cash.change)}<small>${signed(cash.points)}점</small></td>
+          <td>${won(cash.balance)}<small>누적 ${signedWon(cash.total)}</small>${cash.refills?`<small>총 리필 ${cash.refills}회</small>`:''}</td>
+        </tr>`
+      }).join('')}</tbody>
+    </table>
+    <p>광팔이와 첫뻑을 포함한 금액입니다.</p>
+    ${r.rows.length?'<h3>승자에게 지급한 금액</h3>':''}<p>${factors.join(' · ')}</p>
+    ${r.rows.map(row=>`<p>${htmlName(row.payer)} → ${htmlName(r.winner)}　
+      ${r.base}점 × ${row.factor} = ${r.base*row.factor}점 · ${won(r.base*row.factor*g.rules.pointValue)}
+      ${row.pi?'피박 ':''}${row.light?'광박 ':''}${row.i!==row.payer?'고박 대납':''}</p>`).join('')}`
   $('detail').showModal()
 }
 table.onclick=e=>{
   const target=e.target.closest('button')
   if(!target) return
-  if(target.id==='again') start(true)
+  if(target.id==='again') start(!matchOver(state))
   if(target.id==='settle') settlement()
   if(target.id==='chat' && chatAllowed()) $('talk').showModal()
   if(target.dataset.play) play(isNaN(target.dataset.play)?target.dataset.play:+target.dataset.play)
@@ -375,27 +444,30 @@ $('invite').onclick=()=>{
   showSeats(seats)
   $('lobby').showModal()
 }
-function showSeats(n){
+function showSeats(n,names=roomNames){
   seats=n
+  roomNames=names
+  $('members').textContent=names.map((name,i)=>role(i)+(name?' '+name:'')).join(' · ')
   $('seats').textContent=n+' / 5명'+(playing?' · 진행 중':link?.hosting?'':' · 방장이 시작할 때까지 기다려주세요.')
   if(roomConfig.size<n){
     roomConfig.size=n
     if(link?.hosting && !playing) link.configure(roomConfig.rules,n)
   }
   $('roomRules').textContent=roomConfig.size+'인 · '+presetName(roomConfig.rules)+(playing||link&&!link.hosting?' · 규칙 보기':' · 규칙 설정')
+  $('roomMoney').textContent=moneySummary(roomConfig.rules)
   $('begin').textContent='시작 · 컴퓨터 '+(roomConfig.size-n)+'명'
   $('begin').disabled=!connected
   $('replace').hidden=!playing || !link?.hosting || seats===1
   if(!$('replace').hidden){
     $('replacements').innerHTML=Array.from({length:n-1},(_,j)=>j+1).filter(i=>!substitutes.includes(i)).map(i=>
-      `<button data-replace="${i}">손님 ${i} 교체</button>`).join(' ')
+      `<button data-replace="${i}">${role(i)}${roomNames[i]?' · '+htmlName(i):''} 교체</button>`).join(' ')
     $('replace').hidden=!$('replacements').childElementCount
   }
 }
 $('replacements').onclick=e=>{
   const i=+e.target.dataset.replace
   if(!playing || !link?.hosting || !(i>0 && i<seats) || substitutes.includes(i)) return
-  if(!confirm('손님 '+i+'의 자리를 남은 모든 판에서 컴퓨터가 맡을까요?')) return
+  if(!confirm(role(i)+(roomNames[i]?' ('+displayName(i)+')':'')+'의 자리를 남은 모든 판에서 컴퓨터가 맡을까요?')) return
   substitutes.push(i)
   game.rev++
   sync()
@@ -405,7 +477,7 @@ function displayRemark({seat:i,round,text}){
   if(!chatAllowed() || round!==state.round || !Number.isInteger(i)||i<0||i>=seats||
      typeof text!=='string'||!text.trim()||text.length>60) return
   const row=document.createElement('p')
-  row.textContent=nameOf(i)+'　'+text
+  row.textContent=displayName(i)+'　'+text
   $('history').append(row)
   if($('history').childElementCount>30) $('history').firstChild.remove()
   $('history').scrollTop=$('history').scrollHeight
@@ -432,7 +504,7 @@ async function enter(program,session,hostKey){
   $('network').textContent='연결 중…'
   $('seats').textContent=''
   try{
-    const client=await room({program,session,hostKey,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
+    const client=await room({program,session,hostKey,name:myName,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
       onStatus(text){
         $('network').textContent=text
         connected=text==='연결됨'
@@ -440,7 +512,10 @@ async function enter(program,session,hostKey){
         showSeats(seats)
         if(playing){render(false);schedule()}
       },
-      onSeats:showSeats,
+      onSeats(n,names){
+        showSeats(n,names)
+        if(playing && link?.hosting) render(false)
+      },
       onAction(i,{round,rev,value}){
         if(playing && !isBot(i) && typeof value?.text==='string'){
           displayRemark({seat:i,round,text:value.text})
@@ -449,10 +524,11 @@ async function enter(program,session,hostKey){
         if(playing && !isBot(i) && game.round===round && game.rev===rev && value!=='tick') move(i,value)
       },
       onView(next,i,config,size){
+        const changed=!next && (size!==roomConfig.size || encode(config)!==encode(roomConfig.rules))
         roomConfig={size,rules:config}
         showSeats(seats)
         if(!next){
-          if($('settings').open){$('settings').close();showRules(true)}
+          if(changed && $('settings').open) showRules(true)
           return
         }
         clearTimeout(timer)
@@ -468,10 +544,11 @@ async function enter(program,session,hostKey){
       }
     })
     link=client
+    client.rename(myName)
     if(client.hosting){
       $('link').value=location.href.split('#')[0]+'#'+new URLSearchParams({program,session,host:client.host})
       $('share').hidden=false
-      showSeats(1)
+      showSeats(1,[myName])
     }
   }catch(e){$('network').textContent=e.message}
 }
@@ -498,6 +575,7 @@ $('leave').onclick=()=>{
   substitutes=[]
   roomConfig={...preferences}
   seats=1
+  roomNames=[]
   $('invite').textContent='친구와 치기'
   $('create').hidden=false
   $('connected').hidden=true

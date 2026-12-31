@@ -27,7 +27,10 @@ nav{margin-left:auto;font-size:14px}
 main{margin:auto;width:min(1040px,96%);height:calc(100dvh - var(--bar) - env(safe-area-inset-bottom));display:grid;grid-template-rows:18% 1fr 8% 11% 21%;padding:1.5dvh 0 2.5dvh}
 .others{display:flex;justify-content:space-between;padding-inline:4%;position:relative;z-index:1}
 .player{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;align-content:start;width:47%;justify-content:center}
-.profile{border:none;display:grid;grid-template-columns:auto auto auto auto;gap:0 8px;padding:4px 0;background:none;align-items:center;text-align:left}
+.profile{border:none;display:grid;grid-template-columns:auto minmax(0,1fr) max-content max-content;gap:0 8px;padding:4px 0;background:none;align-items:center;text-align:left;max-width:100%;min-width:0}
+.name{display:flex;align-items:center;min-width:0;white-space:nowrap}
+.name i{margin-right:4px}
+.name bdi,.roster bdi,.sales bdi{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .portrait{border:2px solid #ebd9af91;display:grid;place-content:center;grid-row:span 2;width:clamp(34px,5.7dvh,60px);aspect-ratio:1;overflow:hidden;border-radius:50%;background:#f9e4c0;box-shadow:0 3px 5px #001a1644}
 .portrait svg{width:clamp(34px,5.7dvh,60px)}
 .active .portrait{border-color:#ffd37e;box-shadow:0 0 0 3px #eac08042,0 0 18px #ffe6a280}
@@ -37,6 +40,8 @@ main{margin:auto;width:min(1040px,96%);height:calc(100dvh - var(--bar) - env(saf
 .profile strong{color:var(--gold)}
 .stats{grid-column:2/-1;font-size:12px;color:#acc9bb;font-weight:500;white-space:nowrap}
 .stats b{color:#fff5dc}
+.wallet{display:block;grid-column:2/-1;color:var(--gold);font-size:clamp(11px,1.55dvh,14px);font-variant-numeric:tabular-nums}
+.mine .portrait{grid-row:span 3}
 .card{display:block;position:relative;flex:none;aspect-ratio:63/99;width:var(--cw);padding:0;overflow:hidden;box-shadow:0 2px 0 #522017,0 4px 0 #370e09,1px 6px 9px #00100970;border:2px solid #1d1710;border-radius:5%;background:#1d1710;line-height:0}
 .card svg{width:100%;height:100%;object-fit:cover}
 .card small{position:absolute;top:0;left:0;border-radius:0 0 5px;background:#1a1c15df;color:white;font:700 clamp(10px,1.55dvh,15px)/1.35 Georgia;min-width:1.35em;text-align:center}
@@ -75,11 +80,11 @@ main{margin:auto;width:min(1040px,96%);height:calc(100dvh - var(--bar) - env(saf
 #hand .card{touch-action:none;transition:translate .15s}
 #hand.ready .card:hover,#hand .card:active{translate:0 -10%;z-index:5;filter:brightness(1.02)}
 #hand .match{outline:2px solid var(--gold);outline-offset:1px;translate:0 -5%;box-shadow:0 2px 3px #3d1908,0 0 22px #ffd87b69}
-.join{text-align:center}
+.join{text-align:center;max-width:100%}
 .join h2{font-size:clamp(25px,5dvh,52px);color:var(--gold)}
 .join p{font-size:14px;color:#d7e4d5;word-break:keep-all}
 .roster{display:flex;gap:clamp(12px,4vw,76px);padding:2dvh 0 1dvh;justify-content:center}
-.roster span{display:grid;gap:7px;font-size:18px;font-weight:700}
+.roster span{display:grid;grid-template-columns:minmax(0,1fr);min-width:48px;gap:7px;font-size:18px;font-weight:700}
 .roster b{font-size:12px;color:#bdd3c8}
 .roster .now,.now b{color:var(--gold)}
 .opening .player{width:24%;gap:1dvh;flex-direction:column;align-content:center;flex-wrap:nowrap}
@@ -98,6 +103,21 @@ dialog ul{padding-left:20px}
 dialog label{font-size:13px;color:var(--gold)}
 input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #share label{display:block}
+.editName{display:flex;align-items:center;gap:12px;width:100%;color:var(--gold)}
+.editName b{margin-right:auto;color:var(--white)}
+#detail .editName{width:auto}
+#rename button{width:100%}
+#members{overflow-wrap:anywhere}
+#roomMoney{text-align:center;margin:0 0 12px;color:var(--gold)}
+.balances{width:100%;border-collapse:collapse;font-size:14px;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.balances :is(td,th){border-bottom:1px solid var(--line);padding:9px 5px}
+.balances th:first-child{text-align:left}
+.balances thead{color:var(--gold)}
+.balances .self{background:#f8d38b14}
+.balances small{display:block;color:#bdd3c8;font-weight:400}
+.gain{color:#85efc0}
+.loss{color:#ffa299}
+.bankruptcyNotice{background:#0e3026;color:var(--gold);padding:10px 12px;border-radius:9px}
 #leave{display:block;margin-top:20px}
 .expanded{justify-content:start;flex-wrap:wrap;gap:5px;margin-block:8px}
 .expanded .card{width:50px}
@@ -176,6 +196,12 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #editor details{border-top:1px solid var(--line);padding:6px 0 10px}
 #editor summary{padding:10px 0;font-weight:bold;color:var(--gold);cursor:pointer}
 #editor .ruleNote{color:#b6cec0;font-size:13px}
+#editor .moneySettings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:12px;background:#0e3026;border-radius:10px;margin:12px 0}
+#editor .moneySettings label{display:block;color:var(--gold)}
+#editor .moneySettings .bankruptcy{display:flex;grid-column:1/-1;min-height:0}
+#editor .moneySettings input{margin:6px 0 0;padding:8px;user-select:text}
+#editor .moneySettings strong{display:block;text-align:left;color:var(--white)}
+#editor .moneySettings p{grid-column:1/-1;margin:0;line-height:1.5}
 #saveBar{position:sticky;bottom:0;background:#14392e;border-top:1px solid var(--line);padding:9px 0 14px;text-align:right}
 #roomRules{width:100%;color:var(--gold)}
 #clock{color:#ffd392;white-space:nowrap}
@@ -200,11 +226,15 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #burst.cold strong{color:#e2f7ff;-webkit-text-stroke-color:#0e2744;text-shadow:0 .08em #1d74b0,0 .13em #102339}
 #burst small{display:inline-block;vertical-align:top;margin-top:.8em;color:#fff6da;letter-spacing:0;background:#2d160eea;border:1px solid #ffda8c;border-radius:3em;font-size:clamp(13px,2.4vmin,20px);padding:.38em .9em}
 @media(max-width:540px){
+ .balances{font-size:13px}
+ .balances :is(td,th){padding:8px 3px}
+ .mine .wallet{font-size:11px}
  #settings{padding-inline:13px}
  #editor label,#editor select,#saveBar button{font-size:13px}
  #saveBar button{padding:10px 8px}
  .sales{gap:4px;font-size:11px}
  .sales button{font-size:11px;padding:5px 7px}
+ .sales bdi{display:inline-block;max-width:12vw;vertical-align:bottom}
  .prompt{flex-wrap:wrap;gap:4px;align-content:center}
  .prompt button,.prompt span{font-size:13px;padding:9px 10px}
  .prompt.special span,.prompt.special button{font-size:12px;padding:7px}

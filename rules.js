@@ -48,28 +48,52 @@ export const sections=[
   ]]
 ]
 export const fields=sections.flatMap(([,items])=>items)
-const defaults=Object.fromEntries(fields.map(([key,,v])=>[key,v]))
+export const moneyFields=[
+  ['startMoney','시작 금액',10000,0,999999999],
+  ['pointValue','점당 금액',100,1,1000000]
+]
+export const bankruptcyOptions=[
+  ['계속 진행','잔액이 0원 이하여도 그대로 계속 칩니다.'],
+  ['리필','정산 후 잔액이 0원을 넘을 때까지 시작 금액만큼씩 채웁니다. 리필은 손익에서 제외합니다.'],
+  ['참가 제한','정산 후 잔액이 0원 이하면 다음 판부터 관전합니다. 남은 사람이 3명 미만이면 게임이 끝납니다.'],
+  ['게임 종료','정산 후 한 명이라도 잔액이 0원 이하면 게임을 끝내고 최종 순위를 표시합니다.']
+]
+const defaults={...Object.fromEntries([...fields,...moneyFields].map(([key,,v])=>[key,v])),bankruptcy:0}
 export const presets={
   '친구 고스톱':defaults,
   '가족 고스톱':{...defaults,piBak:0,lightBak:0,animals:0,goBak:0,draw:0,shake:0,bomb:0,cup:0,cap:16},
   '실전 고스톱':{...defaults,shake:2,bomb:2,firstP:1,stack:1,flip:1,collect:1,sort:1,hint:2,display:1,ai:0}
 }
 export function rules(input={}){
-  return Object.freeze(Object.fromEntries(fields.map(([key,,fallback,values])=>{
+  const result=Object.fromEntries(fields.map(([key,,fallback,values])=>{
     const v=input?.[key]
     return [key,Number.isInteger(v)&&Object.hasOwn(values,v)?v:fallback]
-  })))
+  }))
+  for(const [key,,fallback,min,max] of moneyFields){
+    const v=input?.[key]
+    result[key]=Number.isInteger(v)&&v>=min&&v<=max?v:fallback
+  }
+  result.bankruptcy=Number.isInteger(input?.bankruptcy)&&bankruptcyOptions[input.bankruptcy]?input.bankruptcy:0
+  if(result.bankruptcy && !result.startMoney) result.startMoney=defaults.startMoney
+  return Object.freeze(result)
 }
+const ruleCode=input=>fields.map(([k])=>input[k].toString(36)).join('')
 export function encode(input){
-  return fields.map(([k])=>input[k].toString(36)).join('')
+  const code=ruleCode(input)
+  if(!input.bankruptcy && input.startMoney===defaults.startMoney && input.pointValue===defaults.pointValue) return code
+  return code+'.'+input.startMoney+'.'+input.pointValue+(input.bankruptcy?'.'+input.bankruptcy:'')
 }
 export function decode(code){
-  if(typeof code!=='string'||code.length!==fields.length) throw Error('판 규칙 버전을 확인하세요.')
-  const r=rules(Object.fromEntries(fields.map(([k],i)=>[k,parseInt(code[i],36)])))
+  if(typeof code!=='string'||code.split('.')[0].length!==fields.length) throw Error('판 규칙 버전을 확인하세요.')
+  const [,startMoney,pointValue,bankruptcy]=code.split('.')
+  const r=rules({...Object.fromEntries(fields.map(([k],i)=>[k,parseInt(code[i],36)])),
+    startMoney:Number(startMoney),pointValue:Number(pointValue),bankruptcy:Number(bankruptcy)})
   if(encode(r)!==code) throw Error('잘못된 판 규칙입니다.')
   return r
 }
-export const presetName=r=>Object.keys(presets).find(k=>encode(presets[k])===encode(r))||'우리 집 규칙'
+export const presetName=r=>Object.keys(presets).find(k=>ruleCode(presets[k])===ruleCode(r))||'우리 집 규칙'
+export const won=n=>n.toLocaleString('ko-KR')+'원'
+export const moneySummary=r=>'시작 '+won(r.startMoney)+' · 1점당 '+won(r.pointValue)+' · 파산 시 '+bankruptcyOptions[r.bankruptcy][0]
 export function saleText(r){
   const pi=r.doublePrice?' · 쌍피 '+r.doublePrice+'점'+(r.alone?'':'(광 필수)'):' · 쌍피 판매 불가'
   return '광 '+r.lightPrice+'점'+pi+'　'+(r.allPay?'세 명':'선 제외 두 명')+'이 각각 지급'

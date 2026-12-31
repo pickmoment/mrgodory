@@ -1,4 +1,4 @@
-const version='godory-v7'
+const version='godory-v11'
 const assets=['./','./index.html','./game.webmanifest','./style.css','./art.js','./game.js','./app.js','./room.js','./rules.js','./settings.js','./effects.js','./icon-192.png','./icon-512.png','./felt.png']
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets))))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

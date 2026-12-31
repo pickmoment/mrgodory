@@ -1,7 +1,89 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic} from './game.js'
-import {rules,fields,encode,decode,presets} from './rules.js'
+import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver} from './game.js'
+import {rules,fields,encode,decode,presets,presetName} from './rules.js'
+
+test('시작 금액과 점당 금액은 프리셋과 별도로 저장하고 공유한다',()=>{
+  assert.equal(rules().startMoney,10000)
+  assert.equal(rules().pointValue,100)
+  const custom=rules({startMoney:50000,pointValue:500})
+  assert.deepEqual(decode(encode(custom)),custom)
+  assert.equal(presetName(custom),'친구 고스톱')
+  assert.deepEqual(rules({startMoney:-1,pointValue:0.5}),rules())
+  assert.throws(()=>decode(encode(rules())+'.1000.0'))
+})
+
+test('광팔이와 나가리 후 잔액을 이월하고 다음 판 손익만 따로 계산한다',()=>{
+  const g=deal(1,0,4,undefined,{startMoney:1000,pointValue:200})
+  g.hands[1]=[0,41,47,2,3,5,6]
+  assert.ok(act(g,1,'out'))
+  assert.deepEqual(g.balance.map((_,i)=>funds(g,i).balance),[1000,2200,400,400])
+  g.result={winner:-1}
+  const next=nextDeal(g)
+  assert.deepEqual(funds(next,1),{balance:2200,change:0,points:0,total:1200,refills:0,added:0})
+  assert.equal(funds(next,2).balance,400)
+  assert.equal(funds(deal(1,0,4,undefined,g.rules),1).balance,1000)
+})
+
+test('파산 규칙 공유와 0원 경계, 계속 진행과 게임 종료',()=>{
+  for(const bankruptcy of [0,1,2,3]){
+    const config=rules({startMoney:300,pointValue:100,bankruptcy})
+    assert.deepEqual(decode(encode(config)),config)
+    const g=deal(1,0,3,undefined,config)
+    g.balance=[6,-3,-3]
+    assert.equal(matchOver(g),false)
+    assert.equal(funds(g,1).balance,0)
+    g.result={winner:-1}
+    assert.equal(matchOver(g),bankruptcy>=2)
+    if(bankruptcy>=2) assert.throws(()=>nextDeal(g),/파산/)
+    else assert.equal(funds(nextDeal(g),1).balance,bankruptcy===1?300:0)
+  }
+  assert.equal(rules({bankruptcy:9}).bankruptcy,0)
+  assert.ok(rules({startMoney:0,bankruptcy:1}).startMoney>0)
+})
+
+test('정산 후에만 필요한 만큼 리필하고 이월해도 손익은 그대로다',()=>{
+  const g=deal(1,0,3,undefined,{startMoney:500,pointValue:100,bankruptcy:1})
+  g.balance=[20,-16,-4]
+  assert.equal(funds(g,1).balance,-1100)
+  g.result={winner:0}
+  const expected={balance:400,total:-1600,points:-16,change:-1600,refills:3,added:3}
+  assert.deepEqual(funds(g,1),expected)
+  assert.deepEqual(funds(view(g,1),1),expected)
+  const next=nextDeal(g)
+  assert.deepEqual(funds(next,1),{...expected,change:0,points:0,added:0})
+  next.balance=[24,-20,-4]
+  next.result={winner:0}
+  assert.equal(funds(next,1).added,1)
+  assert.equal(funds(next,1).balance,500)
+  assert.equal(funds(next,1).refills,4)
+  assert.equal(next.balance.reduce((sum,_,i)=>sum+funds(next,i).total,0),0)
+})
+
+test('참가 제한은 좌석을 유지하고 선과 광팔이, 손패 배분에서 파산자를 제외한다',()=>{
+  const g=deal(1,0,5,undefined,{startMoney:100,bankruptcy:2,rotate:1})
+  g.balance=[1,-1,0,0,0]
+  g.result={winner:0}
+  const next=nextDeal(g)
+  assert.deepEqual(next.players,[2])
+  assert.deepEqual(next.waiting,[3,4,0])
+  assert.equal(eliminated(view(next,1),1),true)
+  assert.deepEqual(view(next,1).hand,[])
+  assert.equal(act(next,1,'in'),false)
+  assert.ok(act(next,3,'out'))
+  assert.deepEqual(next.sales.map(s=>s.i),[3])
+  assert.equal(next.deck.length,21)
+  next.balance=[2,-1,-1,0,0]
+  next.result={winner:0}
+  const last=nextDeal(next)
+  assert.deepEqual(last.players,[3,4,0])
+  assert.equal(last.phase,'play')
+  assert.deepEqual(last.hands.map(h=>h.length),[7,0,0,7,7])
+  while(!last.result) assert.ok(act(last,last.turn,bot(last)))
+  assert.deepEqual(last.balance.slice(1,3),[-1,-1])
+  last.balance=[3,-1,-1,-1,0]
+  assert.equal(matchOver(last),true)
+})
 
 test('광, 쌍피 둘 다 팔고 선은 내지 않는다',()=>{
   const g=deal(1,4,5)
@@ -146,6 +228,7 @@ test('첫뻑 보상과 자뻑 먹기',()=>{
   g.deck=[23,24,2]
   for(const v of [0,'tick','tick']) act(g,0,v)
   assert.deepEqual(g.balance,[6,-3,-3])
+  assert.equal(funds(g,0).change,600)
   g.turn=0
   for(const v of [3,'tick','tick']) act(g,0,v)
   assert.equal(g.won[1].length,0)
@@ -166,6 +249,7 @@ test('광박·피박 중첩, 고박 대납과 배수 상한',()=>{
   assert.deepEqual(g.result.rows.map(r=>r.factor),[16,6])
   assert.equal(g.result.base,3+1+2) // 삼광, 피 10장, 1고와 2고
   assert.deepEqual(g.balance,[132,0,-132])
+  assert.deepEqual(g.balance.map((_,i)=>funds(g,i).balance),[23200,10000,-3200])
 })
 
 test('연속 나가리, 선 순환과 다음 판 규칙 보존',()=>{

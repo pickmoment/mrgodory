@@ -49,7 +49,7 @@ function shower(x,y,power,blue=false){
   cancelAnimationFrame(frame)
   const start=performance.now()
   function draw(t){
-    const time=(t-start)/1000
+    const time=Math.max(0,t-start)/1000
     ctx.clearRect(0,0,innerWidth,innerHeight)
     if(time<.27){
       ctx.strokeStyle=blue?'#c6e9ff':'#ffdb7c'
