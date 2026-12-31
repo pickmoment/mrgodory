@@ -14,12 +14,49 @@ let frame,hide,level=Number(localStorage.getItem('godory.fx')??2)
 const palette=['#fff4b5','#ffbb29','#f85332','#fff9eb','#ffc654','#f36d49']
 const choice=document.getElementById('intensity')
 choice.value=level
-choice.onchange=()=>{
-  level=Number(choice.value)
-  localStorage.setItem('godory.fx',level)
-  clear()
+const preview=document.getElementById('previewFx')
+preview.disabled=!level
+// Keep the previous vibration behavior on first use, then remember it independently.
+const vibrationKey='godory.vibration'
+const celebrationPattern=[28,38,55]
+let vibration=localStorage.getItem(vibrationKey)??(level===2?'normal':'off')
+const supported=typeof navigator.vibrate==='function'
+const panel=document.querySelector('.vibrationSettings')
+export function vibrate(pattern){
+  if(!supported || reduce.matches || vibration==='off') return
+  if(vibration==='normal') return navigator.vibrate(pattern)
+  const pulse=ms=>Math.round(ms*.55)
+  return navigator.vibrate(Array.isArray(pattern)?pattern.map((ms,i)=>i%2?ms:pulse(ms)):pulse(pattern))
 }
-function clear(){
+panel.innerHTML=`<label>진동<select><option value="off">끄기</option><option value="short">짧게</option><option value="normal">기본</option></select></label>
+  <button type="button">진동 테스트</button><small role="status"></small>`
+const vibrationChoice=panel.querySelector('select')
+vibrationChoice.value=vibration
+vibrationChoice.disabled=!supported
+function syncVibration(){
+  panel.querySelector('button').disabled=!supported || reduce.matches || vibration==='off'
+  panel.querySelector('small').textContent=!supported?'이 브라우저는 진동을 지원하지 않아요.':
+    reduce.matches?'기기의 동작 줄이기 설정으로 진동이 꺼져 있어요.':''
+}
+vibrationChoice.onchange=()=>{
+  vibration=vibrationChoice.value
+  localStorage.setItem(vibrationKey,vibration)
+  if(supported && vibration==='off') navigator.vibrate(0)
+  syncVibration()
+}
+panel.querySelector('button').onclick=()=>{
+  if(vibrate(celebrationPattern)===false) panel.querySelector('small').textContent='이 기기에서 진동을 실행할 수 없어요.'
+}
+syncVibration()
+reduce.addEventListener('change',syncVibration)
+choice.onchange=()=>{
+  localStorage.setItem(vibrationKey,vibration)
+  level=Number(choice.value)
+  preview.disabled=!level
+  localStorage.setItem('godory.fx',level)
+  clearEffects()
+}
+export function clearEffects(){
   cancelAnimationFrame(frame)
   clearTimeout(hide)
   banner.replaceChildren()
@@ -222,16 +259,16 @@ function chime(audio,power,blue,cue){
   })
 }
 export function celebrate(title,sub,power,audio,blue=false){
+  const large=power===3
+  if(power>=2) vibrate(large?celebrationPattern:24)
   if(!level) return
-  const board=document.querySelector('.center')
+  const board=document.querySelector('.atHome #fan, .center')
   const rect=board.getBoundingClientRect()
   const y=rect.y+rect.height*.48
   shower(innerWidth/2,y,power,blue)
   chime(audio,power,blue)
-  const large=power===3
   if(!reduce.matches && level===2 && power>=2){
     board.animate([{translate:'0 0'},{translate:'-4px 4px'},{translate:'4px -2px'},{translate:'-2px 1px'},{translate:'0 0'}],{duration:175})
-    navigator.vibrate?.(large?[28,38,55]:24)
   }
   banner.className=(blue?'cold ':'')+(large?'grand ':'')+(level===2&&!reduce.matches&&power>=2?'radiant':'')
   banner.style.top=(large?y:rect.y+rect.height*.2)+'px'
@@ -253,8 +290,8 @@ export function celebrate(title,sub,power,audio,blue=false){
 }
 let trailing=false
 export function effects(g,previous,seat,nameOf,audio,dealt){
-  if(dealt){clear();trailing=false}
-  if(!level||(!dealt&&g.rev===previous.rev)) return
+  if(dealt){clearEffects();trailing=false}
+  if(!dealt&&g.rev===previous.rev) return
   if(g.result){
     const {winner,total,rows}=g.result
     if(winner<0) return celebrate('나가리',g.rules.draw?'다음 판 배수 적용':'한 판 더!',1,audio,true)

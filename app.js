@@ -2,13 +2,15 @@ import {act,bot,deal,view,score,month,label,matches,placement,group,tricks,nextD
 import {faces,back,deckArt} from './art.js'
 import {room,playerName} from './room.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
-import {preferences,settings,resizeRules,showLabels} from './settings.js'
-import {effects,celebrate,turnChime,cardSound,flyCards} from './effects.js'
+import {preferences,savePreferences,settings,resizeRules,showLabels} from './settings.js'
+import {effects,celebrate,turnChime,cardSound,flyCards,vibrate,clearEffects} from './effects.js'
 
 const $=id=>document.getElementById(id)
 const table=$('table')
 document.body.insertAdjacentHTML('afterbegin',deckArt)
 const pageTitle=document.title
+const atHome=()=>document.body.classList.contains('atHome')
+let pausedAt=0
 let camera=localStorage.getItem('godory.camera')==='1'
 const motion=()=>$('intensity').value!=='0' && !matchMedia('(prefers-reduced-motion: reduce)').matches
 let game,state,seat=0,link=null,seats=1,playing=false,connected=false,timer
@@ -52,7 +54,7 @@ $('rename').onsubmit=e=>{
   link?.rename(myName)
   refreshName()
   $('profile').close()
-  render(false)
+  if(!atHome()) render(false)
 }
 const signed=n=>(n>0?'+':'')+n
 const signedWon=n=>(n>0?'+':'')+won(n)
@@ -64,6 +66,7 @@ function myBalance(){
 const isBot=i=>i>=(playing?seats:1) || state.substitutes?.includes(i)
 const interactive=()=>state.turn===seat && (!playing || connected && !isBot(seat))
 const soundIcon=()=>{
+  $('audioOn').checked=!muted
   $('sound').innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="'+(muted?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 5q7 7 0 14')+'"/></svg>'
   $('sound').title=muted?'소리 켜기':'소리 끄기'
   $('sound').setAttribute('aria-label',$('sound').title)
@@ -76,7 +79,7 @@ function unlock(){
 }
 document.addEventListener('pointerdown',unlock)
 document.addEventListener('keydown',unlock)
-$('sound').onclick=()=>{
+$('audioOn').onchange=$('sound').onclick=()=>{
   muted=!muted
   localStorage.setItem('mute',muted?'1':'0')
   soundIcon()
@@ -84,7 +87,7 @@ $('sound').onclick=()=>{
   if(!muted) cardSound(audio,true)
 }
 $('previewFx').onclick=()=>{
-  $('help').close()
+  $('options').close()
   celebrate('고도리!','효과 미리보기 · +5점',3,muted?null:audio)
 }
 
@@ -341,7 +344,7 @@ function render(animate=true,leaveZoom=false,move=null){
   }
 }
 function refreshClock(){
-  if(!$('clock')) return
+  if(atHome() || !$('clock')) return
   const seconds=state.deadline?Math.max(0,Math.ceil((state.deadline-Date.now())/1000)):null
   $('clock').textContent=seconds===null?'':seconds+'초'
   $('clock').classList.toggle('urgent',seconds!==null && seconds<=5)
@@ -350,7 +353,7 @@ function refreshClock(){
 setInterval(refreshClock,300)
 function schedule(){
   clearTimeout(timer)
-  if(!game || game.result || playing&&(!link.hosting||!connected)) return
+  if(atHome() || !game || game.result || playing&&(!link.hosting||!connected)) return
   if(!automatic(game) && !isBot(game.turn)){
     if(game.deadline) timer=setTimeout(()=>move(game.turn,bot(game)),Math.max(0,game.deadline-Date.now()))
     return
@@ -377,7 +380,7 @@ function update(next){
       const paired=move.targets.length>0
       if(!muted) cardSound(audio,paired)
       if(interrupted) return
-      if(state.turn===seat && $('intensity').value==='2' && motion()) navigator.vibrate?.(paired?19:8)
+      if(state.turn===seat) vibrate(paired?19:8)
       if(state.choices.length && interactive()) turnChime(muted?null:audio,true)
     }
     if(changed) focusDecision()
@@ -407,6 +410,7 @@ function move(i,value){
 }
 function start(again=false){
   clearTimeout(timer)
+  showTable()
   seat=0
   const {size,rules}=playing?roomConfig:preferences
   if(!again) state=null
@@ -507,9 +511,12 @@ function renderFocus(){
   }
   fitCards()
 }
-$('focusOpen').onclick=()=>{
+$('autoFocus').checked=camera
+$('autoFocus').onchange=$('focusOpen').onclick=()=>{
   camera=!camera
+  $('autoFocus').checked=camera
   localStorage.setItem('godory.camera',camera?'1':'0')
+  if(atHome()) return
   render(false)
   focusDecision()
 }
@@ -750,11 +757,10 @@ table.onpointerup=e=>{
   }else if(-dy>36 && el.dataset.play) play(id)
   else if(Math.hypot(dx,dy)>15) render(false)
 }
-function showRules(inRoom){
-  const active=inRoom&&playing
+function showRules(inRoom,active=playing){
   const current=active?{size:state.counts.length,rules:state.rules}:inRoom?roomConfig:preferences
   settings(current,{room:inRoom,min:inRoom?Math.max(2,seats):2,
-    locked:inRoom&&(active||!!link&&!link.hosting),
+    locked:active || inRoom&&!!link&&!link.hosting,
     apply:config=>{
       if(inRoom){
         const size=Math.max(config.size,seats)
@@ -762,17 +768,74 @@ function showRules(inRoom){
         link?.configure(roomConfig.rules,roomConfig.size)
         showSeats(seats)
       }else{
-        if(!link) roomConfig={...config}
-        start()
+        roomConfig={...config}
       }
+      refreshHome()
     }
   })
 }
-$('rules').onclick=()=>$('help').showModal()
-$('mode').onclick=()=>showRules(!!link)
-$('openRules').onclick=()=>{$('help').close();showRules(!!link)}
+for(const button of document.querySelectorAll('[data-help]')) button.onclick=()=>$('help').showModal()
+for(const button of document.querySelectorAll('[data-options]')){
+  button.insertAdjacentHTML('afterbegin','<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4l.7 2.6 2.2 1.3 2.6-.7 2 3.6-1.9 1.9v2.6l1.9 1.9-2 3.6-2.6-.7-2.2 1.3L14 22h-4l-.7-2.6-2.2-1.3-2.6.7-2-3.6 1.9-1.9v-2.6L2.5 8.8l2-3.6 2.6.7 2.2-1.3Z"/><circle cx="12" cy="12" r="3.5"/></svg>')
+  button.onclick=()=>$('options').showModal()
+}
+$('mode').onclick=()=>showRules(playing,true)
+$('setupRules').onclick=()=>showRules(false)
 $('roomRules').onclick=()=>showRules(true)
-$('invite').onclick=()=>{
+$('fan').innerHTML=[28,8,0,40,20].map((id,i)=>
+  `<span class="card" style="--n:${i-2};z-index:${3-Math.abs(i-2)}">${faces[id]}</span>`).join('')
+function refreshHome(){
+  const waiting=$('create').hidden
+  $('homeSetup').hidden=waiting
+  $('resume').hidden=waiting||!game
+  $('invite').textContent=waiting?'친구 방으로':'친구와 치기'
+  $('startNote').textContent=waiting?'친구 방을 나가면 연습할 수 있어요.':game?'새 게임을 시작하면 이전 연습 기록이 초기화돼요.':'빈자리는 컴퓨터가 채워요.'
+  $('practice').textContent=game?'새 연습판 시작':'혼자 연습하기'
+  for(const button of $('sizes').children) button.setAttribute('aria-pressed',String(+button.dataset.size===preferences.size))
+  const name=presetName(preferences.rules,preferences.size)
+  $('setupRules').querySelector('span').textContent=(name==='친구 고스톱'?'기본 규칙':name)+' · '+preferences.rules.goal+'점부터 고'
+}
+function showHome(){
+  clearTimeout(timer)
+  cancelFlight?.()
+  cancelFlight=null
+  clearEffects()
+  if(!atHome()) pausedAt=Date.now()
+  document.body.classList.add('atHome')
+  document.title=pageTitle
+  $('turnNotice').textContent=''
+  refreshHome()
+}
+function showTable(){
+  clearEffects()
+  document.body.classList.remove('atHome')
+  $('menu').textContent=playing?'친구 방':'시작 화면'
+  for(const dialog of document.querySelectorAll('dialog[open]')) dialog.close()
+}
+$('sizes').onclick=e=>{
+  const button=e.target.closest('[data-size]')
+  if(!button) return
+  const size=+button.dataset.size
+  savePreferences({size,rules:resizeRules(preferences.rules,preferences.size,size)})
+  roomConfig={...preferences}
+  refreshHome()
+}
+$('practice').onclick=()=>start()
+$('resume').onclick=()=>{
+  if(!game) return
+  if(game.deadline){
+    game.deadline+=Date.now()-pausedAt
+    state.deadline=game.deadline
+  }
+  showTable()
+  render(false)
+  schedule()
+  focusDecision()
+}
+$('menu').onclick=()=>playing?openLobby():showHome()
+$('invite').onclick=openLobby
+function openLobby(){
+  if($('create').hidden && !link) return $('lobby').showModal()
   if(!link) $('create').elements.session.value=crypto.randomUUID()
   showSeats(seats)
   $('lobby').showModal()
@@ -789,7 +852,7 @@ function showSeats(n,names=roomNames){
   $('seats').textContent=n+' / '+roomConfig.size+'명'+(playing?' · 진행 중':link?.hosting?'':' · 방장이 시작할 때까지 기다려주세요.')
   $('roomRules').textContent=(roomConfig.size===2?'2인 맞고':roomConfig.size+'인')+' · '+presetName(roomConfig.rules,roomConfig.size)+(playing||link&&!link.hosting?' · 규칙 보기':' · 규칙 설정')
   $('roomMoney').textContent=moneySummary(roomConfig.rules)
-  $('begin').textContent='시작 · 컴퓨터 '+(roomConfig.size-n)+'명'
+  $('begin').textContent='게임 시작'+(roomConfig.size>n?' · 컴퓨터 '+(roomConfig.size-n)+'명':'')
   $('begin').disabled=!connected
   $('replace').hidden=!playing || !link?.hosting || seats===1
   if(!$('replace').hidden){
@@ -837,12 +900,13 @@ async function enter(program,session,hostKey){
   $('share').hidden=true
   $('network').textContent='연결 중…'
   $('seats').textContent=''
+  refreshHome()
   try{
     const client=await room({program,session,hostKey,name:myName,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
       onStatus(text){
         $('network').textContent=text
         connected=text==='연결됨'
-        $('invite').textContent=connected?'친구 방':'연결 확인'
+        if(playing) $('menu').textContent=connected?'친구 방':'연결 확인'
         showSeats(seats)
         if(playing){render(false);schedule()}
       },
@@ -867,11 +931,10 @@ async function enter(program,session,hostKey){
         }
         clearTimeout(timer)
         if(!playing){
-          $('settings').close()
-          $('lobby').close()
           state=null
+          playing=true
+          showTable()
         }
-        playing=true
         seat=i
         game=null
         update(next)
@@ -903,6 +966,13 @@ $('begin').onclick=()=>{
   start()
 }
 $('leave').onclick=()=>{
+  if(playing){
+    state=game=null
+    $('table').replaceChildren()
+    $('turnOrder').replaceChildren()
+    lastOrder=''
+    $('bubble').hidden=true
+  }
   link?.close()
   link=null
   playing=connected=false
@@ -910,15 +980,14 @@ $('leave').onclick=()=>{
   roomConfig={...preferences}
   seats=1
   roomNames=[]
-  $('invite').textContent='친구와 치기'
   $('create').hidden=false
   $('connected').hidden=true
   $('copy').textContent='링크 복사'
   $('lobby').close()
   history.replaceState(null,'',location.pathname+location.search)
-  start()
+  showHome()
 }
-start()
+showHome()
 const params=new URLSearchParams(location.hash.slice(1))
 if(params.get('host')){
   $('lobby').showModal()
