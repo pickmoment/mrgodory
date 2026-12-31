@@ -66,7 +66,8 @@ async function identity(){
   return {pub,pair}
 }
 
-export async function room({program,session,hostKey,name='',onStatus,onSeats,onAction,onView,onChat,config=rules(),size=5}){
+const portrait=v=>Number.isInteger(v)&&v>=1&&v<=12?v:0
+export async function room({program,session,hostKey,name='',avatar=0,onStatus,onSeats,onAction,onView,onChat,config=rules(),size=5,board}){
   if(!valid(program)||!valid(session)) throw Error('ID에는 영문, 숫자, 밑줄, 붙임표만 1~64자까지 사용할 수 있어요.')
   if(!crypto.subtle) throw Error('HTTPS 또는 localhost에서 접속해주세요.')
   const me=await identity()
@@ -76,6 +77,8 @@ export async function room({program,session,hostKey,name='',onStatus,onSeats,onA
   const peers=[]
   let myName=playerName(name),announced=false,currentGame=null
   const names=[myName]
+  const portraits=[portrait(avatar)]
+  const rosterChanged=()=>onSeats(names.length,[...names],[...portraits])
   let socket,stopped=false,ready=false,retries=0,timer,latest,sequence=0,seen=0
   let incoming=Promise.resolve(),outgoing=Promise.resolve()
   function send(message){
@@ -86,18 +89,19 @@ export async function room({program,session,hostKey,name='',onStatus,onSeats,onA
     return true
   }
   function event(name,data){return send({type:'event',name,data})}
-  function setName(i,value){
+  function setName(i,value,picture){
     const next=playerName(value)
-    if(names[i]===next) return
+    if(names[i]===next && portraits[i]===portrait(picture)) return
     names[i]=next
-    onSeats(names.length,[...names])
+    portraits[i]=portrait(picture)
+    rosterChanged()
     publish(currentGame)
   }
   async function rename(value){
     myName=playerName(value)
-    if(hosting) return setName(0,myName)
+    if(hosting) return setName(0,myName,avatar)
     if(!ready || !announced) return
-    const payload=await channel.seal({type:'name',name:myName})
+    const payload=await channel.seal({type:'name',name:myName,avatar})
     event('name',{pub:me.pub,payload})
   }
   function publish(game){
@@ -105,10 +109,10 @@ export async function room({program,session,hostKey,name='',onStatus,onSeats,onA
     currentGame=game
     const number=++sequence
     const seats=peers.length+1
-    const code=encode(game?.rules??config)
+    const code=board?board.id:encode(game?.rules??config)
     const tasks=peers.map(({box,pub},i)=>({box,pub,data:{
-      type:'view',number,seats,seat:i+1,names:[...names],code,size:game?.hands.length??size,
-      game:game?{...view(game,i+1),rules:undefined}:null
+      type:'view',number,seats,seat:i+1,names:[...names],portraits:[...portraits],code,size:game?.hands.length??size,
+      game:game?(board?board.view(game,i+1):{...view(game,i+1),rules:undefined}):null
     }}))
     outgoing=outgoing.then(async()=>{
       const players=await Promise.all(tasks.map(async t=>[t.pub,await t.box.seal(t.data)]))
@@ -120,21 +124,23 @@ export async function room({program,session,hostKey,name='',onStatus,onSeats,onA
     if(!value || value.host!==host || !Array.isArray(value.players)) return
     const mine=value.players.find(p=>Array.isArray(p) && p[0]===me.pub)
     if(!mine){
-      if(value.started || value.players.length>=4) onStatus('이미 시작했거나 자리가 없는 방입니다.')
+      if(value.started || value.players.length>=(board?size-1:4)) onStatus('이미 시작했거나 자리가 없는 방입니다.')
       else event('join',me.pub)
       return
     }
     const data=await channel.open(mine[1])
-    if(data.type!=='view'||data.number<seen||!safeView(data)) return
-    const settings=decode(data.code)
-    if(data.game) data.game.rules=settings
+    if(data.type!=='view'||data.number<seen) return
+    if(board ? !board.valid(data,size) : !safeView(data)) return
+    const settings=board?null:decode(data.code)
+    if(data.game&&!board) data.game.rules=settings
     seen=data.number
     const roster=Array.from({length:data.seats},(_,i)=>playerName(data.names?.[i]))
-    onSeats(data.seats,roster)
+    const pictures=roster.map((_,i)=>portrait(data.portraits?.[i]))
+    onSeats(data.seats,roster,pictures)
     onView(data.game,data.seat,settings,data.size)
     if(!announced){
       announced=true
-      if(roster[data.seat]!==myName) await rename(myName)
+      if(roster[data.seat]!==myName||pictures[data.seat]!==avatar) await rename(myName)
     }
   }
   async function handle(m){
@@ -159,18 +165,19 @@ export async function room({program,session,hostKey,name='',onStatus,onSeats,onA
       const msg=await channel.open(mine[1])
       if(msg.type==='remark') onChat?.(msg)
     }else if(hosting && m.type==='event'){
-      if(m.name==='join' && !currentGame && peers.length<4 && isKey(m.data) && m.data!==host && !peers.some(p=>p.pub===m.data)){
+      if(m.name==='join' && !currentGame && peers.length<(board?size-1:4) && isKey(m.data) && m.data!==host && !peers.some(p=>p.pub===m.data)){
         const box=await me.pair(m.data)
         if(currentGame) return
         peers.push({pub:m.data,box})
         names.push('')
-        onSeats(names.length,[...names])
+        portraits.push(0)
+        rosterChanged()
         publish(null)
       }else if(m.name==='name' || (m.name==='action' && currentGame)){
         const index=peers.findIndex(p=>p.pub===m.data?.pub)
         if(index<0) return
         const data=await peers[index].box.open(m.data.payload)
-        if(data.type==='name' && m.name==='name') setName(index+1,data.name)
+        if(data.type==='name' && m.name==='name') setName(index+1,data.name,data.avatar)
         if(data.type==='action' && m.name==='action') onAction(index+1,data)
       }
     }

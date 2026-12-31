@@ -4,6 +4,10 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {room,playerName} from './room.js'
 import {act,deal} from './game.js'
 import {rules} from './rules.js'
+import {boardTransport,freshBoard,moveBoard} from './board.js'
+import * as thief from './thief.js'
+import * as seasons from './seasons.js'
+import * as moon from './moon.js'
 
 test('이름의 앞뒤 공백과 제어 문자를 정리하고 8자까지 허용한다',()=>{
   assert.equal(playerName('  고도리    친구\u202e  '),'고도리 친구')
@@ -11,8 +15,8 @@ test('이름의 앞뒤 공백과 제어 문자를 정리하고 8자까지 허용
   for(const value of ['123456789','   ',null,{}]) assert.equal(playerName(value),'')
 })
 
-function localRoom(t){
-  const sockets=new Set(),state={},wire=[],clients=[],names=[],views=[],configs=[]
+function localRoom(t,options={}){
+  const sockets=new Set(),state={},wire=[],clients=[],names=[],pictures=[],views=[],configs=[]
   const original=globalThis.WebSocket
   t.after(()=>{
     for(const client of clients) client.close()
@@ -44,15 +48,67 @@ function localRoom(t){
     }
     assert.fail('친구 방 동기화 시간 초과')
   }
-  async function join(name,onAction){
+  async function join(name,onAction,avatar=0){
     const i=clients.length
-    clients.push(await room({program:'mrgodory',session:'local',hostKey:clients[0]?.host,name,
-      onAction,onStatus:()=>{},onSeats:(_,list)=>names[i]=list,onView:(g,seat,config)=>{
+    clients.push(await room({program:'mrgodory',session:'local',hostKey:clients[0]?.host,name,avatar,...options,
+      onAction,onStatus:()=>{},onSeats:(_,list,art)=>{names[i]=list;pictures[i]=art},onView:(g,seat,config)=>{
         views[i]=g
         configs[i]=config
       }}))
   }
-  return {join,waitFor,clients,names,views,configs,state,wire}
+  return {join,waitFor,clients,names,pictures,views,configs,state,wire}
+}
+
+test('친구 방에서 이름이 없어도 요괴 프로필을 공유하고 이름 변경 뒤에도 유지한다',async t=>{
+  const {join,waitFor,clients,names,pictures,state}=localRoom(t)
+  await join('',undefined,12)
+  await waitFor(()=>state.godory)
+  await join('',undefined,3)
+  await waitFor(()=>pictures[1]?.[1]===3)
+  await clients[1].rename('구미호')
+  await waitFor(()=>names[1]?.[1]==='구미호')
+  assert.deepEqual(pictures,[[12,3],[12,3]])
+})
+
+for(const [id,mode] of Object.entries({thief,seasons,moon})){
+  test(id+' 친구 방 4인 완주, 손패 보호 및 재대결',async t=>{
+    const board=boardTransport(id,mode)
+    const {join,waitFor,clients,views,names,state,wire}=localRoom(t,{size:4,board})
+    let g=freshBoard(mode,4)
+    await join('방장',(seat,{value,round,rev})=>{
+      if(g.round===round && g.rev===rev && moveBoard(mode,g,seat,value)) clients[0].publish(g)
+    })
+    await waitFor(()=>state.godory)
+    for(let i=1;i<4;i++){
+      await join('친구'+i)
+      await waitFor(()=>names[i]?.[i]==='친구'+i)
+    }
+    clients[0].publish(g)
+    const synced=()=>[1,2,3].every(i=>views[i]?.round===g.round && views[i].rev===g.rev)
+    await waitFor(synced)
+    while(!g.over){
+      assert.ok(g.rev<100)
+      for(const i of [1,2,3]){
+        assert.deepEqual(views[i].hands[i],g.hands[i])
+        assert.ok(views[i].deck.every(c=>c===-1))
+        assert.ok(views[i].hands.every((h,j)=>i===j || h.every(c=>c===-1)))
+      }
+      const p=g.turn,rev=g.rev,action=mode.bot(p?views[p]:g)
+      assert.equal(moveBoard(mode,g,(p+1)%4,action),false)
+      if(p) await clients[p].play(views[p],action)
+      else{
+        assert.ok(moveBoard(mode,g,p,action))
+        clients[0].publish(g)
+      }
+      await waitFor(()=>g.rev===rev+1 && synced())
+    }
+    for(const v of views.slice(1)) assert.deepEqual(mode.scores(v),mode.scores(g))
+    g=freshBoard(mode,4,2)
+    clients[0].publish(g)
+    await waitFor(synced)
+    assert.equal(views[1].turn,1)
+    assert.ok(wire.every(msg=>Buffer.byteLength(msg)<=16384))
+  })
 }
 
 test('맞고 친구 방에서 손패 10장과 손님의 첫 수를 공유한다',async t=>{

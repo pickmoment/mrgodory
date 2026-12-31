@@ -1,6 +1,9 @@
 import {act,bot,deal,view,score,month,label,matches,placement,rewards,group,tricks,nextDeal,automatic,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
 import {faces,back,deckArt,bonusFace} from './art.js'
 import {room,playerName} from './room.js'
+import {initArcade,recordClassic} from './arcade.js'
+import {avatar} from './journal.js'
+import {mask} from './masks.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
 import {preferences,savePreferences,settings,resizeRules,showLabels} from './settings.js'
 import {effects,celebrate,turnChime,cardSound,flyCards,flyPi,clearPi,rewardDuration,vibrate,clearEffects} from './effects.js'
@@ -18,7 +21,7 @@ let substitutes=[],roomConfig={...preferences},manualOrder=[],bubbleTimer,lastOr
 const visible=()=>state.rules.display===0||state.result
 const chatAllowed=()=>playing && connected && state.rules.advice && state.counts.length>3 && state.phase!=='join'
 let audio,muted=localStorage.getItem('mute')==='1'
-let myName=playerName(localStorage.getItem('godory.name')),roomNames=[]
+let myName=playerName(localStorage.getItem('godory.name')),roomNames=[],roomPictures=[]
 const botNames=['','매화','단풍','난초','모란']
 const role=i=>i===0?'방장':'손님 '+i
 const displayName=i=>i===seat?myName||'나':playing&&i<seats?roomNames[i]||role(i):botNames[i]
@@ -126,10 +129,11 @@ function turnOrder(){
 }
 function player(i){
   const mine=i===seat, active=state.turn===i && showTurn()
+  const picture=mine?avatar:playing?roomPictures[i]:0
   const s=score(state.won[i],state)
   return `<div class="player ${mine?'mine':''} ${active?'active':''}" id="p${i}">
     <button class="profile" data-detail="${i}" aria-label="${htmlName(i)} 획득패 보기${mine?' 및 이름 설정, 잔액 '+won(funds(state,i).balance):''}">
-      <span class="portrait">${faces[[0,4,36,16,20][i]]}</span>
+      <span class="portrait">${picture?mask(picture):faces[[0,4,36,16,20][i]]}</span>
       <span class="name">${i===state.players[0]?'<i>선</i> ':''}<bdi>${htmlName(i)}</bdi>${isBot(i)?'<small>컴퓨터</small>':''}</span>
       ${visible()?'<strong>'+s.base+'점</strong>':''}${state.go[i]?`<em>${state.go[i]}고</em>`:''}
       ${stats(i)}${mine?myBalance():''}
@@ -387,6 +391,10 @@ function update(next){
     $('bubble').hidden=true
   }
   const changed=dealt || previous.rev!==state.rev
+  if(changed && state.result && (dealt || !previous.result) && state.players.includes(seat) && !state.substitutes?.includes(seat)){
+    const mine=score(state.won[seat],state)
+    recordClassic(state.counts.length, state.result.winner===seat, mine, state.result.points)
+  }
   const move=dealt?null:placement(previous,state)
   const reward=dealt?null:rewards(previous,state)
   const hold=rewardDuration(reward)
@@ -831,6 +839,7 @@ $('fan').innerHTML=[28,8,0,40,20].map((id,i)=>
   `<span class="card" style="--n:${i-2};z-index:${3-Math.abs(i-2)}">${faces[id]}</span>`).join('')
 function refreshHome(){
   const waiting=$('create').hidden
+  $('moreGames').hidden=waiting
   $('homeSetup').hidden=waiting
   $('resume').hidden=waiting||!game
   $('invite').textContent=waiting?'친구 방으로':'친구와 치기'
@@ -948,7 +957,7 @@ async function enter(program,session,hostKey){
   $('seats').textContent=''
   refreshHome()
   try{
-    const client=await room({program,session,hostKey,name:myName,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
+    const client=await room({program,session,hostKey,name:myName,avatar,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
       onStatus(text){
         $('network').textContent=text
         connected=text==='연결됨'
@@ -956,7 +965,8 @@ async function enter(program,session,hostKey){
         showSeats(seats)
         if(playing){render(false);schedule()}
       },
-      onSeats(n,names){
+      onSeats(n,names,pictures){
+        roomPictures=pictures
         showSeats(n,names)
         if(playing && link?.hosting) render(false)
       },
@@ -1026,6 +1036,7 @@ $('leave').onclick=()=>{
   roomConfig={...preferences}
   seats=1
   roomNames=[]
+  roomPictures=[]
   $('create').hidden=false
   $('connected').hidden=true
   $('copy').textContent='링크 복사'
@@ -1035,7 +1046,11 @@ $('leave').onclick=()=>{
 }
 showHome()
 const params=new URLSearchParams(location.hash.slice(1))
-if(params.get('host')){
+initArcade(params,()=>{
+  if(!muted) cardSound(audio,true)
+  vibrate(10)
+})
+if(params.get('host')&&!params.has('board')){
   $('lobby').showModal()
   enter(params.get('program'),params.get('session'),params.get('host'))
 }
