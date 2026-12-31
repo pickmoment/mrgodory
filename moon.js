@@ -43,7 +43,7 @@ export function validView(g){
     exact(g.pos,n,m)&&exact(g.owners,12,i=>i===-1||seat(i))&&
     exact(g.shields,12,x=>typeof x==='boolean')&&
     exact(g.raids,n,x=>isInt(x,0,36))&&exact(g.stock,n,x=>isInt(x,0,216))&&
-    (v===null||(seat(v.p)&&isCard(v.id)&&m(v.to)&&isInt(v.count,0,4)&&isInt(v.bonus,0,6)&&
+    (v===null||(seat(v.p)&&isCard(v.id)&&m(v.to)&&[undefined,1,-1].includes(v.dir)&&isInt(v.count,0,4)&&isInt(v.bonus,0,6)&&
       ['taken','blocked','none'].includes(v.raid)&&typeof v.claim==='boolean'))
 }
 
@@ -79,7 +79,7 @@ export function act(g,a){
     if(season===3) g.shields[to]=true
     g.stock[p]+=bonus
   }
-  g.last={p,to,id:a.id,count:loot.length,bonus,raid,claim:old!==p&&g.owners[to]===p}
+  g.last={p,to,dir:a.dir,id:a.id,count:loot.length,bonus,raid,claim:old!==p&&g.owners[to]===p}
   if(g.deck.length) hand.push(g.deck.pop())
   g.over=g.hands.every(h=>!h.length)
   if(!g.over) g.turn=(p+1)%g.hands.length
@@ -164,7 +164,9 @@ function latest(g,ctx){
   if(!last) return '손패 아래 화살표를 누르면 내 말이 움직여요.'
   const {p,id,to,count,bonus,raid,claim}=last
   const action=raid==='blocked'?'방패로 방어':raid==='taken'?'침공 성공':''
-  return [ctx.name(p)+' · '+label(id)+' 사용',`${to+1}월 ${count}장 획득`,action,claim?'점령':'',bonus?'보급 +'+bonus:''].filter(Boolean).join(' · ')
+  const from=(to-last.dir*steps(id)+12)%12
+  const route=last.dir===1||last.dir===-1?`${from+1}월 ${last.dir===1?'↻':'↺'} ${to+1}월 (${steps(id)}칸)`:`${to+1}월`
+  return [ctx.name(p),route,count+'장 획득',action,claim?'점령':'',bonus?'보급 +'+bonus:''].filter(Boolean).join(' · ')
 }
 function choices(g,ctx){
   const {active,me,card,play}=ctx

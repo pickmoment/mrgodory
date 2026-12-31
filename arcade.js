@@ -2,6 +2,7 @@
 import {freshBoard,moveBoard,boardTransport} from './board.js'
 import {record,journal,card,titles,avatar} from './journal.js'
 import {mask} from './masks.js'
+import {describeMove,motionEnabled,showMove} from './travel.js'
 
 const $=id=>document.getElementById(id)
 const modes={
@@ -45,6 +46,14 @@ export function recordClassic(n,win,mine,points){
 
 const root=$('arcade'),dialog=$('arcadeDialog'),homeTitle=document.title
 let id,mode,g,size,me,link,names,pictures,connected,status,timer,dispose,epoch=0,recorded,sound
+let shown,flight
+const pending=[],historyRows=[]
+function resetMoves(){
+  flight?.abort()
+  flight=shown=null
+  pending.length=historyRows.length=0
+  clearTimeout(timer)
+}
 const key=()=> 'godory.board.v1.'+id
 const hasSave=()=>localStorage.getItem(key())!==null
 const name=i=>esc(names[i] || (i===me?'나':i===0?'방장':i<names.length?'친구 '+i:['','매화','단풍','난초'][i]))
@@ -55,6 +64,7 @@ function tiles(){
     `<button class="arcTile ${k}" data-mode="${k}">${scene(k)}<span>${sub}</span><strong>${titles[k]}</strong><small>${info}</small></button>`).join('')
 }
 function modal(title,html,close=true){
+  if(!link) clearTimeout(timer)
   dialog.innerHTML=`<h2 id="arcTitle">${title}${close?'<button data-cmd="close">닫기</button>':''}</h2>${html}`
   dialog.scrollTop=0
   if(!dialog.open) dialog.showModal()
@@ -69,7 +79,7 @@ function setup(){
 }
 function exit(){
   epoch++
-  clearTimeout(timer)
+  resetMoves()
   dispose?.()
   link?.close()
   link=dispose=g=null
@@ -82,6 +92,7 @@ function exit(){
   document.querySelector('[data-mode="'+id+'"]')?.focus({preventScroll:true})
 }
 function show(){
+  resetMoves()
   dialog.close()
   document.body.classList.add('inArcade')
   root.hidden=false
@@ -144,28 +155,70 @@ function move(i,value){
     sync()
   }
 }
+// Keep the host state current while playing every incoming revision in order.
 function render(){
   clearTimeout(timer)
+  if(g.over && recorded!==g.round){
+    recorded=g.round
+    const pts=mode.scores(g)
+    if(!bot(me)) record(id,{win:pts[me]===Math.max(...pts),points:pts[me],badge:mode.badge(g,me)})
+  }
+  const next=structuredClone(g)
+  if(flight){
+    if(pending.at(-1)?.rev!==next.rev) pending.push(next)
+    return
+  }
+  present(next)
+}
+async function present(next){
+  const move=describeMove(id,mode,shown,next)
+  if(move){
+    if(motionEnabled()){
+      const controller=flight=new AbortController()
+      try{
+        await showMove(root,move,{me,name,card,colors},controller.signal)
+      }catch(error){
+        if(!controller.signal.aborted) console.warn('이동 연출을 마치지 못했습니다.',error)
+      }
+      if(controller.signal.aborted) return
+      flight=null
+    }
+    historyRows.unshift(move)
+    if(dialog.open&&dialog.querySelector('.arHistory')) moveHistory()
+  }
+  const finished=next.over&&!shown?.over
+  shown=next
+  draw(next)
+  if(finished) results()
+  if(pending.length) present(pending.shift())
+}
+function moveHistory(){
+  const rows=historyRows.map(m=>`<div class="arEntry">
+    ${m.card!=null?card(m.card):'<span></span>'}
+    <div><b style="color:${colors[m.seat]}">${name(m.seat)}</b> · ${m.text}
+    ${m.path?'<strong>'+m.path.map(n=>(n+1)+'월').join(' → ')+'</strong>':''}
+    ${m.result?'<span>'+m.result+'</span>':''}</div></div>`).join('')
+  modal('진행 기록','<div class="arHistory">'+(rows||'<p>첫 수부터 이곳에 기록됩니다.</p>')+'</div>')
+}
+function draw(g){
   const points=mode.scores(g)
   const active=!g.over && me===g.turn && !bot(me) && (!link||connected)
   const ctx={me,name,card,colors,play,active}
   root.innerHTML=`<div class="arTop"><button data-cmd="${link?'lobby':'exit'}">${link?'친구 방':'‹ 시작 화면'}</button>
-    <h2>${titles[id]}</h2>${g.over?'<button data-cmd="results">결과 보기</button>':'<button data-cmd="help">게임 방법</button>'}</div>
+    <h2>${titles[id]}</h2><div><button data-cmd="history">기록</button> ${g.over?'<button data-cmd="results">결과 보기</button>':'<button data-cmd="help">게임 방법</button>'}</div></div>
     <div class="arSeats">${points.map((p,i)=>`<div style="--seat:${colors[i]}" ${g.turn===i&&!g.over?'aria-current="true"':''}>
     ${pictures[i]?mask(pictures[i]):''}<b>${name(i)}${me===i&&names[i]?' (나)':''}</b><span>${p}점</span></div>`).join('')}</div>
     <div class="arBoard"></div>`
   const area=root.querySelector('.arBoard')
   area.innerHTML=mode.render(g,ctx)
   mode.bind?.(area,g,ctx)
-  if(g.over){
-    if(recorded===g.round) return
-    recorded=g.round
-    const win=points[me]===Math.max(...points)
-    if(!bot(me)) record(id,{win,points:points[me],badge:mode.badge(g,me)})
-    results()
-  }else if(bot(g.turn) && (!link||link.hosting&&connected)){
-    timer=setTimeout(()=>move(g.turn,mode.bot(g)),900)
-  }
+  if(!g.over) scheduleBot()
+}
+function scheduleBot(){
+  clearTimeout(timer)
+  if(!g||g.over||flight||pending.length||!bot(g.turn)) return
+  if(link ? !link.hosting||!connected : dialog.open) return
+  timer=setTimeout(()=>move(g.turn,mode.bot(g)),900)
 }
 function results(){
   const pts=mode.scores(g)
@@ -243,7 +296,7 @@ async function click(e){
   const d=b.dataset
   if(d.size){size=+d.size;setup();return}
   if(d.play){
-    if(!g||g.over||g.turn!==me||bot(me)||link&&!connected) return
+    if(flight||!g||g.over||g.turn!==me||bot(me)||link&&!connected) return
     const value=JSON.parse(d.play)
     if(link&&!link.hosting) await link.play(g,value)
     else move(me,value)
@@ -263,6 +316,7 @@ async function click(e){
       break
     case 'resume':start(true);break
     case 'help':modal(titles[id]+' 게임 방법',mode.help);break
+    case 'history':moveHistory();break
     case 'room':await connect();break
     case 'lobby':lobby();break
     case 'copy':{
@@ -294,5 +348,6 @@ export function initArcade(params,effect){
     else click(e)
   })
   dialog.oncancel=e=>{if(!g && dialog.querySelector('[data-cmd="leave"]')){e.preventDefault();exit()}}
+  dialog.onclose=()=>{if(!link) scheduleBot()}
   if(params.get('host')&&['thief','moon','seasons'].includes(params.get('board'))) openMode(params.get('board'),params)
 }

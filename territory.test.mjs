@@ -2,13 +2,48 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as seasons from './seasons.js'
 import * as moon from './moon.js'
-import {boardTransport} from './board.js'
+import {boardTransport,freshBoard,moveBoard} from './board.js'
+import {describeMove} from './travel.js'
 import {month} from './game.js'
 
 const context={
   name:i=>'참가자 '+(i+1),colors:['coral','skyblue','mintcream','gold'],
   play:a=>'data-play='+JSON.stringify(a),card:id=>`<span>${id}</span>`
 }
+
+test('월하대전 · 모든 출발 월에서 양방향으로 1~4칸을 빠짐없이 이동한다',()=>{
+  const wire=boardTransport('moon',moon)
+  for(let from=0;from<12;from++) for(const id of [2,1,4,0]) for(const dir of [-1,1]){
+    const g=freshBoard(moon,2)
+    g.pos[0]=from
+    g.hands[0]=[id]
+    const old=structuredClone(g)
+    assert.ok(moveBoard(moon,g,0,{id,dir}))
+    const move=describeMove('moon',moon,old,g)
+    assert.deepEqual(move.path,Array.from({length:moon.steps(id)+1},(_,i)=>(from+dir*i+12)%12))
+    assert.equal(move.path.at(-1),g.pos[0])
+    assert.deepEqual(move.loot,g.won[0])
+    assert.deepEqual(describeMove('moon',moon,wire.view(old,1),wire.view(g,1)),move)
+    assert.equal(describeMove('moon',moon,g,g),null)
+    assert.equal(describeMove('moon',moon,g,freshBoard(moon,2,2)),null)
+  }
+})
+
+test('사계쟁패 · 공개 패의 이동을 구분하고 더미에서 가져온 패는 공개하지 않는다',()=>{
+  const wire=boardTransport('seasons',seasons)
+  for(const blind of [false,true]){
+    const g=freshBoard(seasons,2)
+    const before=structuredClone(g)
+    assert.ok(moveBoard(seasons,g,0,{place:g.hands[0][0]}))
+    const place=describeMove('seasons',seasons,before,g)
+    assert.equal(place.tile,month(place.card)-1)
+    const draft=structuredClone(g)
+    assert.ok(moveBoard(seasons,g,0,{draw:blind?-1:g.market[0]}))
+    const move=describeMove('seasons',seasons,wire.view(draft,1),wire.view(g,1))
+    assert.equal(move.draw,true)
+    assert.equal(move.card,blind?undefined:draft.market[0])
+  }
+})
 
 test('사계쟁패 두 장 우선, 삼자 동점 시 선점자, 광과 계절별 점수',()=>{
   const g=seasons.create(3)

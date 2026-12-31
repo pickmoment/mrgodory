@@ -1,5 +1,6 @@
 ﻿import {mask} from './masks.js'
 import {kind,label,month,score} from './game.js'
+import {flyCard,motionEnabled} from './travel.js'
 
 const SAVE='godory.dungeon.v1', META='godory.dungeon.meta.v1'
 const heroes=[
@@ -423,7 +424,7 @@ export function mountDungeon(root,{card,exit,finish,sound}){
     d.innerHTML='<h2>'+title+button('close','닫기')+'</h2>'+content
     d.showModal()
   }
-  function onClick(e){
+  async function onClick(e){
     const el=e.target.closest('[data-dg]')
     if(!el||el.disabled) return
     const [cmd,value]=el.dataset.dg.split(':'),arg=Number(value)
@@ -435,6 +436,30 @@ export function mountDungeon(root,{card,exit,finish,sound}){
     if(cmd==='select'){selected=arg;target=-1;render();return}
     if(cmd==='aim'){target=arg;render();return}
     const prev=state?.phase
+    const animate=prev==='fight' && (cmd==='play'||cmd==='swap') && root.querySelector && motionEnabled()
+    let shift=0,former
+    if(animate){
+      const board=root.querySelector('.dg-fight')
+      if(board.inert) return
+      const pick=board.querySelector('.dg-hand .dg-chosen .dg-face')
+      const line=board.querySelectorAll('.dg-target')
+      const enemy=board.querySelector('.dg-target.dg-chosen .dg-face')
+      const to=cmd==='swap'?el:enemy||board.querySelector('.dg-mask')
+      former=state.queue.slice()
+      shift=line[1].offsetLeft-line[0].offsetLeft
+      board.inert=true
+      pick.style.opacity='.22'
+      board.querySelector('.dg-log').textContent=cmd==='swap'?'손패 교환':enemy?'적의 행동을 막습니다':'패 사용 · '+describe(state,state.hand[selected])
+      try{
+        await flyCard(root,card(state.hand[selected]),pick,to,330)
+        if(enemy&&cmd==='play'&&board.isConnected){
+          await enemy.animate([{filter:'brightness(1.9)'},{scale:.5,opacity:0}],{duration:200,fill:'forwards'}).finished
+        }
+      }catch(error){
+        if(board.isConnected) console.warn('패 이동을 마치지 못했습니다.',error)
+      }
+      if(!board.isConnected) return
+    }
     if(cmd==='resume') state=saved
     else if(cmd==='restart'||cmd==='erase') state=null
     else if(cmd==='hero') state=newRun(arg)
@@ -448,8 +473,17 @@ export function mountDungeon(root,{card,exit,finish,sound}){
     best=Math.max(best,state?.wins||0)
     store()
     render(prev!==state?.phase)
-    if(cmd==='play'&&state.phase==='fight'&&state.lastHit>0&&root.querySelector &&
-      document.getElementById('intensity')?.value!=='0'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    if(animate && state.phase==='fight'){
+      if(cmd==='play'){
+        root.querySelectorAll('.dg-target').forEach((slot,i)=>{
+          const id=state.queue[i]
+          if(id==null||id===former[i]) return
+          const slide=former[i+1]===id
+          slot.querySelector('.dg-face').animate([{translate:slide?shift+'px 0':'0 -18px',opacity:slide?1:0},
+            {translate:'0 0',opacity:1}],{duration:310,easing:'ease-out'})
+        })
+      }
+      if(cmd==='swap'||!state.lastHit) return
       const foe=root.querySelector('.dg-foe')
       foe.animate([{transform:'translateX(0)'},{transform:'translateX(5px)',filter:'brightness(1.6)'},{transform:'translateX(-3px)'},{transform:'none'}],{duration:250})
       const number=document.createElement('strong')

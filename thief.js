@@ -143,7 +143,8 @@ function history(g,ctx){
   const result=l.lost?`${l.go}고 실패 · ${l.lost}장 반납`:
     l.bank?`${l.go?l.go+'고 · ':''}${l.bank}장 확보`:
     l.count?`${l.count}장 발견`:'빈칸'
-  return `<bdi>${ctx.name(l.seat)}</bdi> ${l.dir>0?'↻':'↺'} ${steps(l.id)}칸 · ${result}`
+  const from=(g.at-l.dir*steps(l.id)+12)%12
+  return `<bdi>${ctx.name(l.seat)}</bdi> · ${from+1}월 ${l.dir>0?'↻':'↺'} ${g.at+1}월 (${steps(l.id)}칸) · ${result}`
 }
 
 const landscape=`<svg aria-hidden="true" viewBox="0 0 320 320" class="th-land">
@@ -246,16 +247,6 @@ export function bind(root,g,ctx){
   months.forEach((btn,i)=>{
     btn.onclick=()=>show(i+1+'월 장터',prints(g.stalls[i]))
   })
-  const l=g.last
-  if(l && (!l.bank || l.go===2 || !g.hands[l.seat].length) && months[0]?.animate &&
-    document.getElementById('intensity')?.value!=='0' && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){
-    const distance=steps(l.id)
-    for(let i=1;i<=distance;i++){
-      const idx=(g.at-l.dir*(distance-i)+12)%12
-      months[idx].animate([{scale:1,filter:'none'},{scale:1.11,filter:'brightness(1.45)'},{scale:1,filter:'none'}],
-        {duration:i===distance?330:205,delay:(i-1)*90})
-    }
-  }
   function select(id,update=true){
     for(const btn of cards) btn.setAttribute('aria-pressed',Number(btn.dataset.thCard)===id)
     for(const btn of months){

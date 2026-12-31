@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as thief from './thief.js'
+import {describeMove} from './travel.js'
+import {moveBoard} from './board.js'
 
 const move=(id,dir=1)=>({type:'move',id,dir})
 const go=id=>({type:'go',id})
@@ -10,6 +12,29 @@ const fixture=()=>({
 })
 const inventory=g=>[...g.hands.flat(),...g.deck,...g.stalls.flat(),...g.bag,...g.won.flat()].sort((a,b)=>a-b)
 const all=Array.from({length:48},(_,i)=>i).filter(id=>id%4!==3)
+
+test('광도둑 · 고의 실제 이동 방향을 따라가고 스톱과 재접속에서는 반복 이동하지 않는다',()=>{
+  for(const decision of [go(1),stop]){
+    const g={...fixture(),rev:0,round:1}
+    const start=structuredClone(g)
+    moveBoard(thief,g,0,move(0))
+    const first=describeMove('thief',thief,start,g)
+    assert.deepEqual(first.path,[8,9,10,11,0])
+    assert.deepEqual(first.loot,[0])
+    const before=structuredClone(g)
+    moveBoard(thief,g,0,decision)
+    const next=describeMove('thief',thief,before,g)
+    if(decision===stop){
+      assert.equal(next.stop,true)
+      assert.equal(next.path,undefined)
+    }else{
+      assert.deepEqual(next.path,g.last.dir===1?[0,1,2]:[0,11,10])
+      assert.match(next.result,/반납/)
+    }
+    assert.equal(describeMove('thief',thief,start,g),null)
+    assert.equal(describeMove('thief',thief,null,g),null)
+  }
+})
 const view=(g,me)=>({...g,hands:g.hands.map((h,i)=>i===me?h:h.map(()=>-1)),deck:g.deck.map(()=>-1)})
 
 test('광도둑 · 월마다 바닥패 한 장은 제외하고 36장 중 6장으로 장터를 시작한다',()=>{
