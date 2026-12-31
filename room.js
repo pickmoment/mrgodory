@@ -9,6 +9,18 @@ const isKey = s => typeof s==='string' && /^[A-Za-z0-9+/]{87}=$/.test(s)
 const encoder=new TextEncoder()
 const decoder=new TextDecoder()
 
+// The prefix routes code-only invitations to the right game before connecting.
+const prefixes={G:'classic',T:'thief',S:'seasons',M:'moon'}
+const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+export function createRoomCode(game='classic'){
+  const prefix=Object.keys(prefixes).find(key=>prefixes[key]===game)
+  if(!prefix) throw Error('친구 방을 지원하지 않는 게임입니다.')
+  return prefix+Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>alphabet[n%32]).join('')
+}
+export function roomGame(code){
+  return typeof code==='string' && /^[A-Z0-9]{6}$/.test(code) ? prefixes[code[0]] : undefined
+}
+
 export function playerName(value){
   if(typeof value!=='string') return ''
   const name=value.normalize().replace(/[\p{Cc}\p{Bidi_Control}\u200B]/gu,'').trim().replace(/\s+/g,' ')
@@ -18,6 +30,7 @@ export function playerName(value){
 // Only game identifiers and short Korean calls are allowed in received views.
 function safeView(data){
   if(!Number.isSafeInteger(data.number) || !Number.isInteger(data.seats) || data.seats<2 || data.seats>5 ||
+    !Number.isInteger(data.size) || data.size<data.seats || data.size>5 ||
     !Number.isInteger(data.seat) || data.seat<1 || data.seat>=data.seats) return false
   const g=data.game
   if(g===null) return true
@@ -67,13 +80,20 @@ async function identity(){
 }
 
 const portrait=v=>Number.isInteger(v)&&v>=1&&v<=12?v:0
-export async function room({program,session,hostKey,name='',avatar=0,onStatus,onSeats,onAction,onView,onChat,config=rules(),size=5,board}){
+export async function room({program,session,hostKey,byCode=false,name='',avatar=0,onStatus,onSeats,onAction,onView,onChat,config=rules(),size=5,board}){
   if(!valid(program)||!valid(session)) throw Error('ID에는 영문, 숫자, 밑줄, 붙임표만 1~64자까지 사용할 수 있어요.')
+  if(byCode && roomGame(session)!==(board?.id??'classic')) throw Error('방 코드 6자리를 확인해 주세요.')
   if(!crypto.subtle) throw Error('HTTPS 또는 localhost에서 접속해주세요.')
   const me=await identity()
-  const hosting=!hostKey
-  const host=hosting?me.pub:hostKey
-  const channel=hosting?null:await me.pair(host)
+  const hosting=!hostKey&&!byCode
+  let host=hosting?me.pub:hostKey
+  let channel,leavePayload,joinTimer
+  async function pairHost(key){
+    channel=await me.pair(key)
+    host=key
+    leavePayload=await channel.seal({type:'leave'})
+  }
+  if(hostKey) await pairHost(hostKey)
   const peers=[]
   let myName=playerName(name),announced=false,currentGame=null
   const names=[myName]
@@ -82,7 +102,7 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
   let socket,stopped=false,ready=false,retries=0,timer,latest,sequence=0,seen=0
   let incoming=Promise.resolve(),outgoing=Promise.resolve()
   function send(message){
-    if(!ready || socket.readyState!==1) return false
+    if(stopped || !ready || socket.readyState!==1) return false
     const data=JSON.stringify(message)
     if(encoder.encode(data).length>16384) throw Error('메시지가 너무 큽니다.')
     socket.send(data)
@@ -109,31 +129,40 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
     currentGame=game
     const number=++sequence
     const seats=peers.length+1
+    const capacity=game?.hands.length??size
     const code=board?board.id:encode(game?.rules??config)
     const tasks=peers.map(({box,pub},i)=>({box,pub,data:{
-      type:'view',number,seats,seat:i+1,names:[...names],portraits:[...portraits],code,size:game?.hands.length??size,
+      type:'view',number,seats,seat:i+1,names:[...names],portraits:[...portraits],code,size:capacity,
       game:game?(board?board.view(game,i+1):{...view(game,i+1),rules:undefined}):null
     }}))
     outgoing=outgoing.then(async()=>{
       const players=await Promise.all(tasks.map(async t=>[t.pub,await t.box.seal(t.data)]))
-      latest={type:'state.set',key:'godory',value:{host,players,started:!!game}}
+      latest={type:'state.set',key:'godory',value:{host,players,size:capacity,started:!!game}}
       send(latest)
     }).catch(()=>onStatus('판을 전달하지 못했습니다.'))
   }
+  function fail(message){
+    onStatus(message)
+    stop()
+  }
   async function receive(value){
     if(!value || value.host!==host || !Array.isArray(value.players)) return
+    if(value.closed) return fail('방장이 방을 닫았어요.')
     const mine=value.players.find(p=>Array.isArray(p) && p[0]===me.pub)
     if(!mine){
-      if(value.started || value.players.length>=(board?size-1:4)) onStatus('이미 시작했거나 자리가 없는 방입니다.')
-      else event('join',me.pub)
+      if(value.started) return fail('이미 게임이 시작된 방입니다.')
+      if(value.players.length>=(value.size??(board?size:5))-1) return fail('빈자리가 없는 방입니다.')
+      event('join',me.pub)
       return
     }
     const data=await channel.open(mine[1])
-    if(data.type!=='view'||data.number<seen) return
-    if(board ? !board.valid(data,size) : !safeView(data)) return
+    if(stopped || data.type!=='view'||data.number<seen) return
+    if(board ? !board.valid(data) : !safeView(data)) return
     const settings=board?null:decode(data.code)
     if(data.game&&!board) data.game.rules=settings
     seen=data.number
+    clearTimeout(joinTimer)
+    if(!announced) onStatus('연결됨')
     const roster=Array.from({length:data.seats},(_,i)=>playerName(data.names?.[i]))
     const pictures=roster.map((_,i)=>portrait(data.portraits?.[i]))
     onSeats(data.seats,roster,pictures)
@@ -147,16 +176,24 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
     if(m.type==='session.ready'){
       ready=true
       announced=false
-      onStatus('연결됨')
       const snap=m.state.godory
       if(hosting){
-        if(snap && snap.host!==host){
-          onStatus('사용 중인 방입니다. 새 세션 ID를 사용하세요.')
-          close()
-        }else if(latest) send(latest)
+        if(snap && snap.host!==host) return fail('이미 사용 중인 방 코드예요. 방을 다시 만들어 주세요.')
+        if(latest) send(latest)
         else publish(null)
-      }else if(snap?.host===host) await receive(snap)
-      else onStatus('방장을 찾을 수 없습니다. 초대 링크를 확인하세요.')
+        onStatus('연결됨')
+      }else{
+        // Only a typed code discovers the host. Links and reconnects pin the original key.
+        if(!isKey(snap?.host) || (host && snap.host!==host))
+          return fail('방장을 찾을 수 없어요. 방 코드나 초대 링크를 확인해 주세요.')
+        if(!host){
+          try{await pairHost(snap.host)}
+          catch{return fail('방 정보를 확인할 수 없어요. 방 코드를 확인해 주세요.')}
+        }
+        if(stopped) return
+        joinTimer=setTimeout(()=>fail('방장이 응답하지 않아요. 새 초대를 요청해 주세요.'),10000)
+        await receive(snap)
+      }
     }else if(m.type==='error') onStatus('릴레이 오류 · '+m.code)
     else if(!hosting && m.type==='state.changed' && m.key==='godory') await receive(m.value)
     else if(!hosting && m.type==='event' && m.name==='remark'){
@@ -165,18 +202,26 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
       const msg=await channel.open(mine[1])
       if(msg.type==='remark') onChat?.(msg)
     }else if(hosting && m.type==='event'){
-      if(m.name==='join' && !currentGame && peers.length<(board?size-1:4) && isKey(m.data) && m.data!==host && !peers.some(p=>p.pub===m.data)){
+      if(m.name==='join' && !currentGame && peers.length<size-1 && isKey(m.data) && m.data!==host && !peers.some(p=>p.pub===m.data)){
         const box=await me.pair(m.data)
-        if(currentGame) return
+        if(stopped || currentGame || peers.length>=size-1) return
         peers.push({pub:m.data,box})
         names.push('')
         portraits.push(0)
         rosterChanged()
         publish(null)
-      }else if(m.name==='name' || (m.name==='action' && currentGame)){
+      }else if(m.name==='name' || m.name==='leave' || (m.name==='action' && currentGame)){
         const index=peers.findIndex(p=>p.pub===m.data?.pub)
         if(index<0) return
         const data=await peers[index].box.open(m.data.payload)
+        if(stopped) return
+        if(data.type==='leave' && m.name==='leave' && !currentGame){
+          peers.splice(index,1)
+          names.splice(index+1,1)
+          portraits.splice(index+1,1)
+          rosterChanged()
+          publish(null)
+        }
         if(data.type==='name' && m.name==='name') setName(index+1,data.name,data.avatar)
         if(data.type==='action' && m.name==='action') onAction(index+1,data)
       }
@@ -193,6 +238,7 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
     }
     current.onclose=({code})=>{
       clearTimeout(timeout)
+      clearTimeout(joinTimer)
       if(stopped) return
       ready=false
       if(code===4001 || retries>=4){
@@ -203,15 +249,21 @@ export async function room({program,session,hostKey,name='',avatar=0,onStatus,on
       timer=setTimeout(connect,800*2**(retries++)+Math.random()*500)
     }
   }
-  function close(){
+  function stop(){
     stopped=true
     clearTimeout(timer)
+    clearTimeout(joinTimer)
     socket?.close()
   }
+  function close(){
+    if(hosting && latest) send({type:'state.set',key:'godory',value:{host,players:[],closed:true}})
+    else if(leavePayload) event('leave',{pub:me.pub,payload:leavePayload})
+    stop()
+  }
   connect()
-  return {hosting,close,publish,host,rename,
+  return {hosting,close,publish,get host(){return host},session,rename,
     configure(next,n){
-      if(!hosting||currentGame) return
+      if(!hosting||currentGame||!Number.isInteger(n)||n<Math.max(2,names.length)||n>(board?4:5)) return
       config=next
       size=n
       publish(null)

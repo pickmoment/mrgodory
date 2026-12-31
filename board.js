@@ -5,8 +5,8 @@ export function boardTransport(id,mode){
     view(g,seat){
       return {...g, deck:g.deck.map(()=>-1),hands:g.hands.map((hand,i)=>i===seat?hand:hand.map(()=>-1))}
     },
-    valid({game:g,code,seats,seat,number,size},n){
-      if(code!==id || size!==n || !Number.isSafeInteger(number) || !Number.isInteger(seats) || seats>n ||
+    valid({game:g,code,seats,seat,number,size},n=size){
+      if(code!==id || size!==n || ![2,3,4].includes(n) || !Number.isSafeInteger(number) || !Number.isInteger(seats) || seats>n ||
         !Number.isInteger(seat) || seat<1 || seat>=seats) return false
       if(g===null) return true
       return Number.isSafeInteger(g.rev) && Number.isSafeInteger(g.round) && typeof g.over==='boolean' &&

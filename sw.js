@@ -1,6 +1,6 @@
-const version='godory-v32'
+const version='godory-v33'
 const assets=['./','./index.html','./game.webmanifest','./style.css','./art.js','./game.js','./app.js','./room.js','./rules.js','./settings.js','./effects.js','./icon-192.png','./icon-512.png','./felt.png']
-assets.push('./board.js','./travel.js','./journal.js','./arcade.js','./arcade.css','./magpie.svg','./masks.js',
+assets.push('./friends.js','./qrcodegen.js','./board.js','./travel.js','./journal.js','./arcade.js','./arcade.css','./magpie.svg','./masks.js',
   ...['thief','seasons','moon','dungeon'].flatMap(mode=>['./'+mode+'.js','./'+mode+'.css']))
 self.addEventListener('install',e=>e.waitUntil(caches.open(version).then(c=>c.addAll(assets.map(url=>new Request(url,{cache:'reload'}))))))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{

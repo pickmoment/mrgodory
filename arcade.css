@@ -48,7 +48,7 @@
  .startPanel{padding:16px 5%;border-radius:18px}
  #sizes button,.startPanel button{min-height:42px}
  #setupRules{margin:4px 0 12px;min-height:40px}
- #invite,#startNote{margin-top:10px}
+ .friendActions button,#startNote{margin-top:10px}
  .arcTile{height:clamp(88px,12dvh,112px);padding:10px 0 10px 6%;border-radius:12px}
  .arcTile strong{font-size:clamp(18px,5vw,24px)}
  .arcTile small,.arcTile span{font-size:11px}

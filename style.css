@@ -147,7 +147,6 @@ dialog p,dialog li{font-size:14px;color:#e1e5d7;line-height:1.75;word-break:keep
 dialog ul{padding-left:20px}
 dialog label{font-size:13px;color:var(--gold)}
 input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
-#share label{display:block}
 .editName{display:flex;align-items:center;gap:12px;width:100%;color:var(--gold)}
 .editName b{margin-right:auto;color:var(--white)}
 #detail .editName{width:auto}
@@ -257,9 +256,38 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #editor .moneySettings p{grid-column:1/-1;margin:0;line-height:1.5}
 #saveBar{position:sticky;bottom:0;background:#14392e;border-top:1px solid var(--line);padding:9px 0 14px;text-align:right}
 #roomRules{width:100%;color:var(--gold);margin-top:12px}
-#lobby .roomInfo,#create summary{font-size:13px;color:#bdd7c9}
-#create summary{cursor:pointer;padding:8px 0}
-#create button,#begin{width:100%;margin-top:12px;min-height:46px;font-size:16px}
+dialog .roomInfo,#manualRoom summary{font-size:13px;color:#bdd7c9}
+#manualRoom summary{cursor:pointer;padding:8px 0}
+#makeRoom,#begin{width:100%;min-height:46px;font-size:16px}
+#friends h2 button{flex:none}
+.divider{display:flex;align-items:center;gap:12px;font-size:13px;color:#c1d7c9;margin:14px 0}
+.divider:before,.divider:after{content:'';height:1px;background:var(--line);flex:1}
+#joinCode,.shareActions,.friendActions{display:flex;gap:8px}
+#joinCode input,#joinCode button{margin:0;min-height:46px}
+#joinCode button{flex:none}
+#roomCode{min-width:0;text-align:center;font-weight:700;letter-spacing:.16em;user-select:text}
+#roomCode::placeholder{letter-spacing:normal;font-weight:400;color:#b7cec3}
+#roomCode:focus{outline:2px solid var(--gold)}
+#friends:has(#create[hidden]) #joinCode{margin-top:16px}
+.invitePanel{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:#092a21;text-align:center}
+.invitePanel canvas{width:clamp(114px,32vw,158px);aspect-ratio:1;border-radius:6px;image-rendering:pixelated}
+.invitePanel span{font-size:13px;color:#c1d7c9}
+.invitePanel strong{display:block;font:bold clamp(24px,6.8vw,34px)/1.5 monospace;letter-spacing:.06em;color:var(--gold);user-select:all}
+.invitePanel input{grid-column:1/-1;margin:0}
+.shareActions{justify-content:center;flex-wrap:wrap;gap:4px}
+.shareActions button{font-size:13px;margin:0;padding:9px;flex:auto}
+#network,#seats{margin-block:5px}
+#members{color:var(--gold)}
+#leave{width:100%}
+@media(max-width:410px){
+ #friends,#lobby,#arcadeDialog{padding:16px}
+ #friends h2{font-size:20px}
+ .invitePanel{gap:8px;padding:8px}
+ .shareActions button{padding:9px 5px}
+}
+@media(max-width:334px){
+ .invitePanel{grid-template-columns:1fr;justify-items:center}
+}
 #turnNotice{position:absolute;top:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 #clock:not(:empty){display:inline-block;margin-left:.6em;white-space:nowrap;font-variant-numeric:tabular-nums}
 #clock.urgent{background:#a42519;color:white;border-radius:5px;padding:0 .35em}
@@ -557,7 +585,7 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #setupRules span{margin-left:auto;color:#d9e5d4;font-size:14px;font-weight:500}
 #setupRules:after{content:'';width:7px;height:7px;border:solid var(--gold);border-width:2px 2px 0 0;rotate:45deg;margin-right:3px}
 #practice{box-shadow:0 3px #9c6226,0 7px 15px #001c1777}
-#invite{margin-top:13px;color:#ffe7b4;border-color:#eac68699;background:#123d31}
+.friendActions button{margin-top:13px;color:#ffe7b4;border-color:#eac68699;background:#123d31;padding-inline:5px}
 #resume{margin:0 0 20px;background:#2a5c46;border-color:#acd7a4}
 #startNote{font-size:13px;text-align:center;color:#c1d7c9;margin-top:16px}
 @media(max-width:790px) and (orientation:portrait), (max-width:555px){
@@ -581,7 +609,7 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
  .startPanel button,#sizes button{font-size:15px;min-height:42px}
  #setupRules{min-height:38px;margin:4px 0 12px;font-size:14px}
  #setupRules span,#startNote{font-size:12px}
- #invite,#startNote{margin-top:10px}
+ .friendActions button,#startNote{margin-top:10px}
  #resume{margin-bottom:10px}
 }
 @media(max-height:490px) and (min-width:556px){

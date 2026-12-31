@@ -1,5 +1,6 @@
 ﻿import {room,playerName} from './room.js'
 import {freshBoard,moveBoard,boardTransport} from './board.js'
+import {openFriends,showInvite} from './friends.js'
 import {record,journal,card,titles,avatar} from './journal.js'
 import {mask} from './masks.js'
 import {describeMove,motionEnabled,showMove} from './travel.js'
@@ -74,7 +75,7 @@ function setup(){
     ${hasSave()?'<button class="arcWide gold" data-cmd="resume">저장한 혼자 놀이 이어서 하기</button>':''}
     <div class="arcSizes">${[2,3,4].map(n=>`<button data-size="${n}" aria-pressed="${size===n}">${n}인</button>`).join('')}</div>
     <button class="arcWide ${hasSave()?'':'gold'}" data-cmd="start">${hasSave()?'새 판 시작':'혼자 놀기'} · 컴퓨터 ${size-1}명</button>
-    <button class="arcWide" data-cmd="room">친구 방 열기</button>
+    <button class="arcWide" data-cmd="room">친구와 치기</button>
     <details><summary>게임 방법</summary>${mode.help}</details>`)
 }
 function exit(){
@@ -117,7 +118,7 @@ async function openMode(k,params){
       root.innerHTML='<div id="dungeon"></div>'
       dispose=mode.mountDungeon($('dungeon'),{card,exit,sound,finish:result=>record('dungeon',result)})
     }else if(params){
-      size=Number(params.get('size'))
+      size=params.size??2
       if(![2,3,4].includes(size)) throw Error('초대 링크의 인원을 확인해 주세요.')
       await connect(params)
     }else setup()
@@ -232,27 +233,27 @@ function results(){
 }
 
 function lobby(){
-  const prefix=link?.hosting
-  const address=prefix?location.href.split('#')[0]+'#'+new URLSearchParams({board:id,size,session:link.session,host:link.host}):''
-  modal(titles[id]+' 친구 방',`<p role="status">${esc(status)} · ${names.length} / ${size}명</p>
-    <p>${names.map((n,i)=>name(i)+(g?.replaced.includes(i)?' (컴퓨터)':'')).join(' · ')}</p>
-    ${prefix&&!g?`<label>초대 링크<input class="arcWide" value="${esc(address)}" readonly></label>
-    <button data-cmd="copy" class="arcWide">링크 복사</button>
-    <p>믿을 수 있는 친구에게만 링크를 보내세요. 방장이 판정을 맡고 빈자리는 컴퓨터가 채워요.</p>
-    <button class="arcWide gold" data-cmd="start" ${connected?'':'disabled'}>게임 시작</button>`:''}
-    ${g&&prefix&&!g.over?names.map((_,i)=>i&&!bot(i)?`<button data-sub="${i}">${name(i)} 컴퓨터로 교체</button>`:'').join(''):''}
-    <p>새로고침하면 자리를 잃어요. 방장이 나가면 게임이 멈춥니다.</p>
+  const host=link?.hosting
+  const waiting=host&&!g&&connected
+  modal(titles[id]+(g?' · 친구 방':' · 대기실'),`<p role="status">${esc(status)}${connected?' · '+names.length+' / '+size+'명 참여 중':''}</p>
+    <div class="boardInvite"></div>
+    <p>${names.map((n,i)=>name(i)+(i===0&&(n||host)?' (방장)':'')+(g?.replaced.includes(i)?' (컴퓨터)':'')).join(' · ')}</p>
+    ${waiting?`<div class="arcSizes">${[2,3,4].map(n=>`<button data-capacity="${n}" aria-pressed="${size===n}" ${n<names.length?'disabled':''}>${n}인</button>`).join('')}</div>
+    <button class="arcWide gold" data-cmd="start">게임 시작${size>names.length?' · 컴퓨터 '+(size-names.length)+'명':''}</button>`:''}
+    ${!g&&connected&&!host?'<p>방장이 시작할 때까지 기다려 주세요.</p>':''}
+    ${g&&host&&!g.over?names.map((_,i)=>i&&!bot(i)?`<button data-sub="${i}">${name(i)} 컴퓨터로 교체</button>`:'').join(''):''}
+    <p class="roomInfo">코드와 링크는 친구에게만 공유하세요. 새로고침하면 자리를 잃어요.</p>
     <button class="arcWide" data-cmd="leave">방 나가기</button>`,!!g)
+  if(waiting) showInvite(dialog.querySelector('.boardInvite'),link,id,size)
 }
-async function connect(params){
+async function connect({session,hostKey,byCode}){
   const token=epoch
-  const session=params?.get('session')||crypto.randomUUID()
-  const hosting=!params
-  if(!hosting) names=[]
+  const hosting=!hostKey&&!byCode
+  names=hosting?[nickname()]:[]
   status='연결 중…'
   lobby()
   try{
-    const client=await room({program:'mrgodory',session,hostKey:params?.get('host'),name:nickname(),avatar,size,board:boardTransport(id,mode),
+    const client=await room({program:'mrgodory',session,hostKey,byCode,name:nickname(),avatar,size,board:boardTransport(id,mode),
       onStatus(text){
         if(epoch!==token) return
         status=text
@@ -267,8 +268,9 @@ async function connect(params){
         if(!g) lobby()
         else if(hosting) render()
       },
-      onView(next,i){
+      onView(next,i,config,capacity){
         if(epoch!==token) return
+        size=capacity
         me=i
         if(!next) return lobby()
         if(!g || g.round!==next.round) show()
@@ -282,7 +284,6 @@ async function connect(params){
     })
     if(token!==epoch) return client.close()
     link=client
-    link.session=session
     lobby()
   }catch(error){
     if(epoch!==token) return
@@ -295,6 +296,12 @@ async function click(e){
   if(!b||id==='dungeon') return
   const d=b.dataset
   if(d.size){size=+d.size;setup();return}
+  if(d.capacity&&link?.hosting&&!g){
+    size=+d.capacity
+    link.configure(null,size)
+    lobby()
+    return
+  }
   if(d.play){
     if(flight||!g||g.over||g.turn!==me||bot(me)||link&&!connected) return
     const value=JSON.parse(d.play)
@@ -317,14 +324,8 @@ async function click(e){
     case 'resume':start(true);break
     case 'help':modal(titles[id]+' 게임 방법',mode.help);break
     case 'history':moveHistory();break
-    case 'room':await connect();break
+    case 'room':openFriends(id,titles[id],size,session=>connect({session}));break
     case 'lobby':lobby();break
-    case 'copy':{
-      const field=dialog.querySelector('input')
-      try{await navigator.clipboard.writeText(field.value);b.textContent='복사했어요'}
-      catch{field.select()}
-      break
-    }
     case 'close':dialog.close();break
     case 'leave':
       if(g&&!g.over&&!confirm('진행 중인 친구 방에서 나갈까요?')) return
@@ -333,6 +334,9 @@ async function click(e){
     case 'results':results();break
     case 'exit':exit();break
   }
+}
+export function joinBoard(game,session){
+  return openMode(game,{session,byCode:true})
 }
 export function initArcade(params,effect){
   sound=effect
@@ -349,5 +353,6 @@ export function initArcade(params,effect){
   })
   dialog.oncancel=e=>{if(!g && dialog.querySelector('[data-cmd="leave"]')){e.preventDefault();exit()}}
   dialog.onclose=()=>{if(!link) scheduleBot()}
-  if(params.get('host')&&['thief','moon','seasons'].includes(params.get('board'))) openMode(params.get('board'),params)
+  if(params.get('host')&&['thief','moon','seasons'].includes(params.get('board')))
+    openMode(params.get('board'),{session:params.get('session'),hostKey:params.get('host'),size:Number(params.get('size'))})
 }

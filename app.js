@@ -1,7 +1,8 @@
 import {act,bot,deal,view,score,month,label,matches,placement,rewards,group,tricks,nextDeal,automatic,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
 import {faces,back,deckArt,bonusFace} from './art.js'
 import {room,playerName} from './room.js'
-import {initArcade,recordClassic} from './arcade.js'
+import {initArcade,recordClassic,joinBoard} from './arcade.js'
+import {initFriends,openFriends,showInvite} from './friends.js'
 import {avatar} from './journal.js'
 import {mask} from './masks.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
@@ -17,6 +18,7 @@ let pausedAt=0
 let camera=localStorage.getItem('godory.camera')==='1'
 const motion=()=>$('intensity').value!=='0' && !matchMedia('(prefers-reduced-motion: reduce)').matches
 let game,state,seat=0,link=null,seats=1,playing=false,connected=false,timer
+let roomAttempt=null
 let substitutes=[],roomConfig={...preferences},manualOrder=[],bubbleTimer,lastOrder=''
 const visible=()=>state.rules.display===0||state.result
 const chatAllowed=()=>playing && connected && state.rules.advice && state.counts.length>3 && state.phase!=='join'
@@ -838,7 +840,8 @@ $('roomRules').onclick=()=>showRules(true)
 $('fan').innerHTML=[28,8,0,40,20].map((id,i)=>
   `<span class="card" style="--n:${i-2};z-index:${3-Math.abs(i-2)}">${faces[id]}</span>`).join('')
 function refreshHome(){
-  const waiting=$('create').hidden
+  const waiting=!!roomAttempt
+  $('joinRoom').hidden=waiting
   $('moreGames').hidden=waiting
   $('homeSetup').hidden=waiting
   $('resume').hidden=waiting||!game
@@ -888,10 +891,16 @@ $('resume').onclick=()=>{
   focusDecision()
 }
 $('menu').onclick=()=>playing?openLobby():showHome()
-$('invite').onclick=openLobby
+$('invite').onclick=()=>{
+  if(roomAttempt) return openLobby()
+  const {size}=preferences
+  openFriends('classic',size===2?'맞고':'고스톱',size,session=>enter('mrgodory',session))
+}
+initFriends((game,code)=>{
+  if(game==='classic') enter('mrgodory',code,null,true)
+  else joinBoard(game,code)
+})
 function openLobby(){
-  if($('create').hidden && !link) return $('lobby').showModal()
-  if(!link) $('create').elements.session.value=crypto.randomUUID()
   showSeats(seats)
   $('lobby').showModal()
 }
@@ -899,12 +908,11 @@ function showSeats(n,names=roomNames){
   seats=n
   roomNames=names
   $('members').textContent=names.map((name,i)=>role(i)+(name?' '+name:'')).join(' · ')
-  if(roomConfig.size<n){
-    roomConfig.rules=resizeRules(roomConfig.rules,roomConfig.size,n)
-    roomConfig.size=n
-    if(link?.hosting && !playing) link.configure(roomConfig.rules,n)
-  }
-  $('seats').textContent=n+' / '+roomConfig.size+'명'+(playing?' · 진행 중':link?.hosting?'':' · 방장이 시작할 때까지 기다려주세요.')
+  $('lobbyTitle').textContent=connected?(roomConfig.size===2?'맞고':'고스톱')+(playing?' · 친구 방':' · 대기실'):'친구 방'
+  $('seats').textContent=connected?n+' / '+roomConfig.size+'명 참여 중'+(playing||link?.hosting?'':' · 방장의 시작을 기다려 주세요.'):''
+  $('roomRules').hidden=$('roomMoney').hidden=$('members').hidden=!connected
+  $('begin').hidden=!link?.hosting||playing
+  $('invitation').hidden=!connected||playing
   $('roomRules').textContent=(roomConfig.size===2?'2인 맞고':roomConfig.size+'인')+' · '+presetName(roomConfig.rules,roomConfig.size)+(playing||link&&!link.hosting?' · 규칙 보기':' · 규칙 설정')
   $('roomMoney').textContent=moneySummary(roomConfig.rules)
   $('begin').textContent='게임 시작'+(roomConfig.size>n?' · 컴퓨터 '+(roomConfig.size-n)+'명':'')
@@ -949,16 +957,16 @@ $('say').onsubmit=e=>{e.preventDefault();sendRemark($('remark').value.trim())}
 $('reactions').onclick=e=>{
   if(e.target.matches('button')){sendRemark(e.target.textContent);$('talk').close()}
 }
-async function enter(program,session,hostKey){
-  $('create').hidden=true
-  $('connected').hidden=false
-  $('share').hidden=true
+async function enter(program,session,hostKey,byCode=false){
+  const attempt=roomAttempt={}
+  $('invitation').replaceChildren()
   $('network').textContent='연결 중…'
-  $('seats').textContent=''
   refreshHome()
+  openLobby()
   try{
-    const client=await room({program,session,hostKey,name:myName,avatar,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
+    const client=await room({program,session,hostKey,byCode,name:myName,avatar,config:roomConfig.rules,size:roomConfig.size,onChat:displayRemark,
       onStatus(text){
+        if(roomAttempt!==attempt) return
         $('network').textContent=text
         connected=text==='연결됨'
         if(playing) $('menu').textContent=connected?'친구 방':'연결 확인'
@@ -966,11 +974,13 @@ async function enter(program,session,hostKey){
         if(playing){render(false);schedule()}
       },
       onSeats(n,names,pictures){
+        if(roomAttempt!==attempt) return
         roomPictures=pictures
         showSeats(n,names)
         if(playing && link?.hosting) render(false)
       },
       onAction(i,{round,rev,value}){
+        if(roomAttempt!==attempt) return
         if(playing && !isBot(i) && typeof value?.text==='string'){
           displayRemark({seat:i,round,text:value.text})
           return
@@ -978,6 +988,7 @@ async function enter(program,session,hostKey){
         if(playing && !isBot(i) && game.round===round && game.rev===rev && value!=='tick') move(i,value)
       },
       onView(next,i,config,size){
+        if(roomAttempt!==attempt) return
         const changed=!next && (size!==roomConfig.size || encode(config)!==encode(roomConfig.rules))
         roomConfig={size,rules:config}
         showSeats(seats)
@@ -996,28 +1007,18 @@ async function enter(program,session,hostKey){
         update(next)
       }
     })
+    if(roomAttempt!==attempt) return client.close()
     link=client
     client.rename(myName)
     if(client.hosting){
-      $('link').value=location.href.split('#')[0]+'#'+new URLSearchParams({program,session,host:client.host})
-      $('share').hidden=false
+      showInvite($('invitation'),client)
       showSeats(1,[myName])
     }
-  }catch(e){$('network').textContent=e.message}
-}
-$('create').onsubmit=e=>{
-  e.preventDefault()
-  const data=new FormData(e.target)
-  enter(data.get('program'),data.get('session'))
-}
-$('copy').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='복사했어요'}
-  catch{$('link').select()}
+  }catch(e){if(roomAttempt===attempt) $('network').textContent=e.message}
 }
 $('begin').onclick=()=>{
-  if(!connected) return
+  if(!connected||!link?.hosting) return
   playing=true
-  $('share').hidden=true
   $('lobby').close()
   start()
 }
@@ -1037,9 +1038,8 @@ $('leave').onclick=()=>{
   seats=1
   roomNames=[]
   roomPictures=[]
-  $('create').hidden=false
-  $('connected').hidden=true
-  $('copy').textContent='링크 복사'
+  roomAttempt=null
+  $('invitation').replaceChildren()
   $('lobby').close()
   history.replaceState(null,'',location.pathname+location.search)
   showHome()
@@ -1051,7 +1051,6 @@ initArcade(params,()=>{
   vibrate(10)
 })
 if(params.get('host')&&!params.has('board')){
-  $('lobby').showModal()
   enter(params.get('program'),params.get('session'),params.get('host'))
 }
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js')

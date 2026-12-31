@@ -39,7 +39,10 @@
         <button id="setupRules">판 규칙 <span></span></button>
         <button id="practice" class="gold">혼자 연습하기</button>
       </div>
-      <button id="invite">친구와 치기</button>
+      <div class="friendActions">
+        <button id="invite">친구와 치기</button>
+        <button id="joinRoom">코드로 참여</button>
+      </div>
       <p id="startNote">빈자리는 컴퓨터가 채워요.</p>
     </div>
   </div>
@@ -128,8 +131,12 @@
   <form method="dialog"><h2>게임 방법 <button>닫기</button></h2></form>
   <details><summary>새로운 화투 놀이 네 가지</summary>
   <p>광도둑에서는 까치를 움직여 패를 쓸어 담고, 사계쟁패에서는 패를 놓아 영토를 차지합니다. 월하대전에서는 각자의 말로 상대의 영토를 침공할 수 있습니다.</p>
-  <p>세 게임은 2~4인용입니다. 인원을 고른 뒤 컴퓨터와 놀거나 친구 방을 여세요. 혼자 놀던 판은 게임별로 자동 저장됩니다. 친구 방을 나가면 다시 입장할 수 없습니다.</p>
+  <p>세 게임은 2~4인용입니다. 인원을 고른 뒤 컴퓨터와 놀거나 친구 방을 여세요. 혼자 놀던 판은 게임별로 자동 저장됩니다. 게임이 시작된 뒤 방을 나가면 다시 입장할 수 없습니다.</p>
   <p>화투 던전은 적의 행동을 화투로 막아 열두 고개를 넘는 1인 모험입니다. 쓰러뜨린 요괴는 ‘내 기록 · 도감’의 꾸미기에서 프로필로 선택할 수 있습니다.</p>
+  </details>
+  <details><summary>친구 방 만들기와 참여</summary>
+  <p>원하는 게임에서 ‘친구와 치기’를 누르고 ‘방 만들기’를 선택하세요. 대기실에서 6자리 방 코드나 초대 링크를 보내거나 친구에게 QR 코드를 보여 주세요.</p>
+  <p>친구는 시작 화면의 ‘코드로 참여’에서 코드를 입력하거나 링크를 열면 됩니다. 방장이 인원과 규칙을 확인하고 ‘게임 시작’을 누르면 컴퓨터가 빈자리를 채워요.</p>
   </details>
   <details open><summary>맞고 · 고스톱 첫 판 시작하기</summary>
   <p>시작 화면에서 인원을 선택하세요. 2인 맞고는 손패 10장, 바닥패 8장으로 시작하고 기본 7점부터 고·스톱을 선택해요. 3~5인 고스톱은 손패 7장, 바닥패 6장으로 시작해요.</p>
@@ -164,36 +171,49 @@
   </details>
 </dialog>
 <dialog id="detail"></dialog>
-<dialog id="lobby">
-  <form method="dialog"><h2>친구와 치기 <button>닫기</button></h2></form>
+<dialog id="friends" aria-labelledby="friendsTitle">
+  <form method="dialog"><h2><span id="friendsTitle"></span><button>닫기</button></h2></form>
+  <button class="editName">내 이름 <b></b>변경</button>
+  <section id="create">
+    <p id="friendsNote"></p>
+    <button class="gold" id="makeRoom">＋ 방 만들기</button>
+    <div class="divider">또는</div>
+  </section>
+  <form id="joinCode">
+    <input id="roomCode" aria-label="방 코드" placeholder="방 코드 6자리" maxlength="6" autocapitalize="characters" autocomplete="off" spellcheck="false" required>
+    <button disabled>참여하기</button>
+  </form>
+  <p class="roomInfo" id="codeHint" role="status"></p>
+  <details id="manualRoom">
+    <summary>세션 ID 직접 지정</summary>
+    <form><label>기존 빈 세션 ID<input name="session" required pattern="[A-Za-z0-9_\-]{1,64}"></label>
+    <button>지정한 세션으로 방 만들기</button></form>
+  </details>
+</dialog>
+<template id="invitePanel">
+  <div class="invitePanel">
+    <canvas role="img" aria-label="친구 초대 QR 코드"></canvas>
+    <div>
+      <span>방 코드</span>
+      <strong></strong>
+      <div class="shareActions"><button class="copyLink">링크 복사</button><button class="shareLink">공유</button></div>
+    </div>
+    <input aria-label="초대 링크" readonly hidden>
+  </div>
+</template>
+<dialog id="lobby" aria-labelledby="lobbyTitle">
+  <form method="dialog"><h2><span id="lobbyTitle">친구 방</span><button>닫기</button></h2></form>
+  <p id="network" role="status"></p>
+  <div id="invitation"></div>
+  <p id="seats"></p>
+  <p id="members"></p>
   <button class="editName">내 이름 <b></b>변경</button>
   <button id="roomRules"></button>
   <p id="roomMoney"></p>
-  <form id="create">
-    <input type="hidden" name="program" value="mrgodory">
-    <p>방을 열면 초대 링크가 만들어져요. 같이 칠 친구에게만 링크를 보내세요.</p>
-    <details>
-      <summary>세션 ID 직접 입력</summary>
-      <label>세션 ID<input name="session" required pattern="[A-Za-z0-9_\-]{1,64}"></label>
-      <p>세션 자동 생성이 꺼져 있다면 기존 빈 세션 ID를 입력하세요.</p>
-    </details>
-    <button class="gold">방 열기</button>
-  </form>
-  <section id="connected" hidden>
-    <p id="network"></p>
-    <p id="seats"></p>
-    <p id="members"></p>
-    <section id="replace" hidden><p>떠난 손님의 자리를 컴퓨터에 맡기면 다음 판에도 유지됩니다.</p><div id="replacements"></div></section>
-    <div id="share">
-      <label>초대 링크<input readonly id="link"></label>
-      <button id="copy">링크 복사</button>
-      <p>시작할 때 빈자리는 컴퓨터가 채웁니다.</p>
-      <button id="begin" class="gold">시작</button>
-    </div>
-    <p>모두 이 탭을 열어 두세요. 새로고침하면 자리를 잃어요.</p>
-    <button id="leave">방 나가기</button>
-  </section>
-  <p class="roomInfo">공개 릴레이라 누구나 입장을 시도할 수 있습니다. 방장 기기에서 덱과 판정을 관리합니다.</p>
+  <section id="replace" hidden><p>떠난 손님의 자리를 컴퓨터에 맡기면 다음 판에도 유지됩니다.</p><div id="replacements"></div></section>
+  <button id="begin" class="gold" hidden>게임 시작</button>
+  <p class="roomInfo">코드와 링크는 친구에게만 공유하세요. 새로고침하면 자리를 잃어요.</p>
+  <button id="leave">방 나가기</button>
 </dialog>
 <script type="module" src="app.js"></script>
 </body></html>
