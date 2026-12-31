@@ -8,8 +8,19 @@ export const kind = (id,g) => id===49 && g?.rules.bonus===2?'삼':
   id>=48 || (id===32 && g?.cup===1)?'쌍':kinds[month(id)-1][id%4]
 export const group = (id,g) => ['삼','쌍'].includes(kind(id,g))?'피':kind(id,g)
 export const kindName = (id,g) => ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
-export const label = (id,g) => (id>=48?'보너스 ':month(id)+'월 '+flowers[month(id)-1]+' ')+kindName(id,g)
+export function label(id,g,show={month:true,kind:true}){
+  const name=id>=48?'보너스':month(id)+'월 '+flowers[month(id)-1]
+  return [show.month&&name,show.kind&&kindName(id,g)].filter(Boolean).join(' ')
+}
 export const matches = (field,id) => field.filter(c=>month(c)===month(id))
+// A bomb adds three cards in one strike. Picking amongst existing cards adds none.
+export function placement(before,after){
+  if(!before || before.round!==after.round || before.rev>=after.rev || before.turn!==after.turn) return null
+  if(before.phase!=='play' && before.phase!=='flip') return null
+  const ids=after.field.filter(id=>!before.field.includes(id))
+  if(!ids.length) return null
+  return {ids,targets:matches(before.field,ids[0]),draw:before.phase==='flip'}
+}
 export function score(cards,g) {
   const n = t => cards.filter(c=>group(c,g)===t).length
   const light=n('광'), animal=n('열'), band=n('띠')

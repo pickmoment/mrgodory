@@ -1,7 +1,63 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup} from './game.js'
+import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup,placement,label} from './game.js'
+import {faces,back,deckArt} from './art.js'
 import {rules,fields,encode,decode,presets,presetName} from './rules.js'
+
+test('기본 화투 48장과 뒷면의 그림 참조가 모두 유효하다',()=>{
+  assert.equal(faces.length,48)
+  assert.equal(new Set(faces).size,48)
+  const svg=deckArt+faces.join('')+back
+  assert.doesNotMatch(svg,/undefined|NaN/)
+  const ids=[...svg.matchAll(/ id="([^"]+)"/g)].map(m=>m[1])
+  const defined=new Set(ids)
+  assert.equal(defined.size,ids.length)
+  for(const [,ref] of svg.matchAll(/ href="#([^"]+)"/g)) assert.ok(defined.has(ref),ref)
+  assert.equal(svg.match(/>光<\/text>/g).length,5)
+})
+
+test('월과 종류 표시는 독립적으로 바뀌고 국진과 보너스피의 현재 종류를 따른다',()=>{
+  assert.equal(label(0),'1월 송학 광')
+  assert.equal(label(0,null,{month:true,kind:false}),'1월 송학')
+  assert.equal(label(0,null,{month:false,kind:true}),'광')
+  assert.equal(label(0,null,{month:false,kind:false}),'')
+  assert.equal(label(32,{cup:1},{kind:true}),'쌍피')
+  assert.equal(label(49,{rules:{bonus:2}},{kind:true}),'삼피')
+})
+
+test('손패와 뒤집은 패의 짝은 내려놓기 직전 바닥을 기준으로 한 번씩만 판정한다',()=>{
+  const g=deal()
+  g.field=[4,5,12]
+  g.hands[0]=[6,16]
+  g.deck=[23,20]
+  const step=value=>{
+    const before=structuredClone(view(g,0))
+    assert.ok(act(g,g.turn,value))
+    return placement(before,view(g,0))
+  }
+  assert.deepEqual(step(6),{ids:[6],targets:[4,5],draw:false})
+  assert.equal(step(4),null)
+  assert.deepEqual(step('tick'),{ids:[20],targets:[],draw:true})
+  assert.equal(step('tick'),null)
+  g.hands[1]=[8]
+  g.deck=[13]
+  assert.deepEqual(step(8),{ids:[8],targets:[],draw:false})
+  assert.deepEqual(step('tick'),{ids:[13],targets:[12],draw:true})
+  assert.equal(placement(g,g),null)
+})
+
+test('폭탄 세 장은 한 번에 내고, 손패 없이 뒤집을 때는 낸 패가 없다',()=>{
+  const g=deal()
+  g.field=[3]
+  g.hands[0]=[0,1,2]
+  const before=structuredClone(g)
+  assert.ok(act(g,0,'bomb1'))
+  assert.deepEqual(placement(before,g),{ids:[0,1,2],targets:[3],draw:false})
+  g.phase='play'
+  const skip=structuredClone(g)
+  assert.ok(act(g,0,'skip'))
+  assert.equal(placement(skip,g),null)
+})
 
 test('시작 금액과 점당 금액은 프리셋과 별도로 저장하고 공유한다',()=>{
   assert.equal(rules().startMoney,10000)

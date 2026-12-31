@@ -85,8 +85,124 @@ function shower(x,y,power,blue=false){
   }
   frame=requestAnimationFrame(draw)
 }
+// A sharp edge click over a brief hollow knock, or a single damped tap on felt.
+export function cardSound(audio,matched){
+  if(!audio || audio.state!=='running') return
+  const start=audio.currentTime
+  const layers=matched?[[6900,.027,.72,0],[2900,.044,.51,.009]]:[[850,.078,.65,0]]
+  for(const [hz,length,volume,delay] of layers){
+    const buffer=audio.createBuffer(1,Math.floor(audio.sampleRate*length),audio.sampleRate)
+    const data=buffer.getChannelData(0)
+    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length)**3
+    const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain()
+    src.buffer=buffer
+    filter.type='lowpass'
+    filter.frequency.value=hz
+    gain.gain.value=volume
+    src.connect(filter).connect(gain).connect(audio.destination)
+    src.start(start+delay)
+  }
+  const tone=audio.createOscillator(),amp=audio.createGain()
+  const end=start+(matched?.065:.105)
+  tone.type=matched?'triangle':'sine'
+  tone.frequency.setValueAtTime(matched?1560:285,start)
+  tone.frequency.exponentialRampToValueAtTime(matched?730:115,end)
+  amp.gain.setValueAtTime(0,start)
+  amp.gain.linearRampToValueAtTime(matched?.19:.24,start+.002)
+  amp.gain.exponentialRampToValueAtTime(.0001,end)
+  tone.connect(amp).connect(audio.destination)
+  tone.start(start)
+  tone.stop(end)
+}
 export function turnChime(audio,decision){
   chime(audio,1,false,decision?[988,740]:[659,880])
+}
+
+const center=rect=>({x:rect.left+rect.width/2,y:rect.top+rect.height/2})
+function rotation(el){
+  const transform=getComputedStyle(el).transform
+  if(transform==='none') return 0
+  const matrix=new DOMMatrixReadOnly(transform)
+  return Math.atan2(matrix.b,matrix.a)*180/Math.PI
+}
+// Fly above the board in viewport coordinates so rotated families and camera
+// close-ups don't clip the card or bend its path. The real slots keep their size.
+export function flyCards(move,origins,card,onContact){
+  const field=document.getElementById('field')
+  const find=id=>field?.querySelector(`[data-id="${id}"]`)
+  const slots=move.ids.map(find)
+  if(slots.some(el=>!el)) return null
+  const targets=move.targets.map(find).filter(Boolean)
+  const tilt=rotation(slots[0].parentElement)
+  const rects=targets.map(el=>el.getBoundingClientRect())
+  const target=rects.length?{
+    x:rects.reduce((s,r)=>s+center(r).x,0)/rects.length,
+    y:rects.reduce((s,r)=>s+center(r).y,0)/rects.length
+  }:null
+  const width=Math.min(innerWidth*.36,innerHeight*.235,232)*(level===1?.8:1)
+  const duration=(move.draw?280:400)*(level===1?.78:1)
+  const flights=move.ids.map((id,i)=>{
+    const slot=slots[i]
+    const rect=slot.getBoundingClientRect()
+    const start=origins[i],from=center(start)
+    const end=rect.width?center(rect):target
+    const hit=target||end
+    const spread=i-(move.ids.length-1)/2
+    const direction=from.x<innerWidth/2?1:-1
+    const peakX=innerWidth/2+spread*width*.36,peakY=innerHeight*(move.draw?.42:.37)
+    const size=rect.width?slot.offsetWidth:targets[0].offsetWidth
+    const landingScale=(targets[0]?.offsetWidth||size)/width
+    const restAngle=tilt+rotation(slot)
+    const hitAngle=target?tilt+rotation(targets[0])+spread*5:restAngle
+    const layer=document.createElement('div')
+    layer.className='strike'
+    layer.setAttribute('aria-hidden','true')
+    layer.style.setProperty('--cw',width+'px')
+    layer.innerHTML=card(id)
+    document.body.append(layer)
+    slot.style.visibility='hidden'
+    function pose(x,y,scale,tilt,roll,turn,shadow){
+      return {
+        transform:`translate3d(${x}px,${y}px,0) perspective(760px) rotateZ(${roll}deg) rotateX(${tilt}deg) rotateY(${turn}deg) scale(${scale})`,
+        filter:`drop-shadow(0 ${shadow}px ${shadow*.68}px #00140f99)`
+      }
+    }
+    const contact=pose(hit.x+spread*5,hit.y,landingScale,0,hitAngle,0,2)
+    const arc=layer.animate([
+      {...pose(from.x,from.y,Math.min(start.width/width,1),-12,-10*direction,move.draw?89:0,6),easing:'cubic-bezier(.16,.74,.3,1)'},
+      {...pose(peakX,peakY,1,9,spread*12+5*direction,-7*direction,35),offset:.5,easing:'ease-out'},
+      {...pose(peakX,peakY-5,1.025,2,spread*12-2*direction,0,38),offset:.63,easing:'cubic-bezier(.48,.02,.85,.35)'},
+      contact
+    ],{duration,fill:'forwards'})
+    return {slot,layer,arc,settle(){
+      const rest=pose(end.x,end.y,size/width,0,restAngle,0,2)
+      const recoil=pose(hit.x+spread*5,hit.y-4,landingScale*1.04,-6,hitAngle,0,5)
+      layer.animate([contact,{...recoil,offset:.23},rest],{duration:130,easing:'ease-out',fill:'forwards'}).onfinish=()=>{
+        slot.style.visibility=''
+        layer.remove()
+      }
+    },hit}
+  })
+  const lead=flights[0]
+  lead.arc.onfinish=()=>{
+    lead.arc.onfinish=null
+    for(const flight of flights) flight.settle()
+    if(target){
+      for(const el of targets) el.animate([{scale:1},{scale:.94,offset:.25},{scale:1}],{duration:140})
+      shower(lead.hit.x,lead.hit.y,0)
+    }
+    onContact()
+  }
+  return ()=>{
+    // A quick manual flip can replace the board before the card has landed.
+    if(lead.arc.onfinish) onContact(true)
+    lead.arc.onfinish=null
+    for(const {layer,slot} of flights){
+      for(const anim of layer.getAnimations()) anim.cancel()
+      layer.remove()
+      slot.style.visibility=''
+    }
+  }
 }
 function chime(audio,power,blue,cue){
   if(!level||!audio||audio.state!=='running') return
@@ -153,7 +269,6 @@ export function effects(g,previous,seat,nameOf,audio,dealt){
     trailing=g.players.some(i=>score(g.won[i],g).base>me)
   }
   const t=previous.turn
-  const mine=t===seat
   const old=score(previous.won[t],previous),now=score(g.won[t],g)
   const add=now.base-old.base
   const combo=now.bonuses.find(name=>!old.bonuses.includes(name))
@@ -169,14 +284,4 @@ export function effects(g,previous,seat,nameOf,audio,dealt){
   }
   const sold=g.sales.find(s=>s.i===seat&&!previous.sales.some(p=>p.i===seat))
   if(sold?.price) return celebrate('광팔이!','+'+sold.price*(g.rules.allPay?3:2)+'점',2,audio)
-  const id=g.drawn??g.played
-  if(id!==undefined && id!==(previous.drawn??previous.played) && g.take.includes(id)){
-    const rect=document.querySelector('#field [data-id="'+id+'"]')?.getBoundingClientRect()
-    if(rect) setTimeout(()=>{
-      if(document.querySelector('#field [data-id="'+id+'"]')){
-        shower(rect.x+rect.width/2,rect.y+rect.height/2,0)
-        if(mine) chime(audio,0,false)
-      }
-    },210)
-  }
 }

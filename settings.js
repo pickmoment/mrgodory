@@ -2,6 +2,27 @@ import {rules,sections,presets,presetName,defaultGoal,moneyFields,won,bankruptcy
 
 const $=id=>document.getElementById(id)
 const sizes=[2,3,4,5]
+// Display preferences are local even in a locked guest room.
+const labels={month:'월 표시',kind:'종류 표시'}
+export const showLabels={}
+for(const panel of document.querySelectorAll('.labelSettings')){
+  panel.innerHTML='<span>내 기기 · 즉시 적용</span>'+Object.entries(labels).map(([key,name])=>
+    `<label><input type="checkbox" data-label="${key}">${name}</label>`).join('')
+}
+for(const key of Object.keys(labels)){
+  const boxes=document.querySelectorAll(`[data-label="${key}"]`)
+  const storageKey='godory.show.'+key
+  const apply=show=>{
+    showLabels[key]=show
+    document.documentElement.classList.toggle('hide-'+key,!show)
+    for(const box of boxes) box.checked=show
+  }
+  apply(localStorage.getItem(storageKey)!=='0')
+  for(const box of boxes) box.onchange=()=>{
+    apply(box.checked)
+    localStorage.setItem(storageKey,box.checked?'1':'0')
+  }
+}
 function load(key){
   try{
     const saved=JSON.parse(localStorage.getItem(key))

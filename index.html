@@ -44,6 +44,7 @@
 <dialog id="settings">
   <form method="dialog"><h2>판 규칙<button>닫기</button></h2></form>
   <button class="editName">내 이름 <b></b>변경</button>
+  <div class="labelSettings"></div>
   <div id="editor"></div>
   <div id="saveBar"><button id="saveHouse">우리 집 규칙에 저장</button><button class="gold" id="applyRules">새 판 시작</button></div>
 </dialog>
@@ -63,10 +64,12 @@
 </dialog>
 <dialog id="help">
   <form method="dialog"><h2>판 설명 <button>닫기</button></h2></form>
+  <div class="labelSettings"></div>
   <label>내 기기 효과 강도<select id="intensity"><option value="2">화끈하게 · 불꽃과 진동</option><option value="1">가볍게</option><option value="0">끄기</option></select></label>
   <button id="previewFx">효과 맛보기</button>
   <p>집중을 켜면 낸 패와 뒤집은 패를 중앙에 크게 보여 줍니다. 내 차례에는 전체 판을 보고 손패, 바닥패, 먹은 패 중 원하는 곳을 눌러 확대하세요. 손패를 확대한 뒤 한 장을 누르거나 전체 판에서 바로 위로 밀어 냅니다. 확대 중에도 시간이 흐릅니다. 전체 판을 누르면 확대만 닫히고, 집중을 다시 누르면 자동 카메라가 꺼집니다.</p>
-  <p>패 왼쪽 위는 월, 오른쪽 위는 종류입니다. 광은 빨강, 피는 회색, 쌍피와 삼피는 청록색입니다.</p>
+  <p>패 왼쪽 위의 월과 오른쪽 위의 종류는 따로 켜고 끌 수 있어요. 둘 다 끄면 그림만 보입니다. 광은 빨강, 피는 회색, 쌍피와 삼피는 청록색으로 표시합니다.</p>
+  <p>패가 바닥에 닿을 때 짝이 맞으면 ‘딱’, 맞는 패가 없으면 낮게 ‘툭’ 소리가 납니다.</p>
   <p>왼쪽 위 인원 표시에서 2명을 고르면 맞고를 칩니다. 맞고는 손패 10장, 바닥패 8장으로 시작하고 기본 7점부터 고·스톱을 선택합니다. 3~5인은 손패 7장, 바닥패 6장으로 시작해요.</p>
   <p>금색 안내에 ‘내 차례’가 뜨면 손패를 누르거나 위로 밀어 한 장을 내세요. ‘선택 필요’가 뜨면 강조된 패나 버튼을 고르세요. 바닥에 같은 달이 두 장이면 가져갈 한 장을 고릅니다.</p>
   <p>상단의 ‘지금 → 다음’에서 이름을 누르면 그 사람의 현황을 볼 수 있습니다. 손패나 바닥패를 길게 누르면 크게 보입니다. 누른 채로 옆 패로 옮겨 보세요. 확대 중에 손을 떼면 패를 내지 않고 닫습니다.</p>

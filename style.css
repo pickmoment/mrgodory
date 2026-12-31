@@ -72,6 +72,13 @@ main{margin:auto;width:min(1040px,96%);height:calc(100dvh - var(--bar) - var(--o
 .card [data-kind="열끗"]{background:#18549b}
 .card [data-kind="띠"]{background:#7b287c}
 .card :is([data-kind="쌍피"],[data-kind="삼피"]){background:#006256}
+.hide-month .card small span,.hide-kind .card small b{visibility:hidden}
+.hide-month .card small span{height:0}
+#loupe>b:has([data-caption]:empty),.caption>span:has([data-caption]:empty){display:none}
+.labelSettings{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:8px 0;padding:6px 10px;background:#0c2c23;border-radius:10px}
+.labelSettings span{font-size:12px;color:#bad4c7}
+.labelSettings label{display:flex;align-items:center;gap:6px;min-height:34px;cursor:pointer;white-space:nowrap}
+.labelSettings input{accent-color:var(--gold);margin:0;width:18px;height:18px;cursor:pointer}
 @container (width < 57px){.card small i{display:none}}
 @container (width < 39px){
  .card small{font-size:9px}
@@ -356,7 +363,7 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
  }
  .picking button svg{border-radius:inherit}
  .picking button.card:after{
-   content:attr(aria-label);position:absolute;top:calc(100% + 11px);left:50%;translate:-50% 0;
+   content:attr(title);position:absolute;top:calc(100% + 11px);left:50%;translate:-50% 0;
    font-size:clamp(12px,2.2dvh,15px);line-height:1.4;white-space:nowrap;text-shadow:0 2px 4px #001a12
  }
  .picking span.card{display:none}
@@ -392,6 +399,9 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
  #invite{font-size:11px;padding:5px}
 }
 #focusOpen{color:var(--gold);padding:7px 12px;white-space:nowrap}
+.strike{position:fixed;left:0;top:0;translate:-50% -50%;z-index:35;pointer-events:none;will-change:transform}
+.strike .card{box-shadow:0 3px #9c2415,0 6px #4d140b}
+.strike small{font-size:clamp(14px,20cqi,32px)}
 #focusOpen[aria-pressed=true]{background:#ffda80;color:#35230b;box-shadow:0 0 0 2px #f8d38b40}
 .camera :is(#hand .card,#field:not(.broadcast) .card){cursor:zoom-in}
 .camera [role=button]{cursor:zoom-in}
@@ -422,6 +432,7 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 .shot .taking:not(.featured){outline:2px solid #fada82}
 .caption{color:var(--white);font-weight:700;font-size:clamp(13px,2.1dvh,21px);text-shadow:0 2px 3px #062419;text-align:center}
 .caption bdi{color:var(--gold)}
+.caption>span:before{content:' · '}
 #focusView{
  width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;
  padding:max(10px,env(safe-area-inset-top)) max(3vw,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(3vw,env(safe-area-inset-left));

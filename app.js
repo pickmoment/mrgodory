@@ -1,12 +1,13 @@
-import {act,bot,deal,view,score,month,label,matches,group,tricks,nextDeal,automatic,kind,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
-import {faces,back} from './art.js'
+import {act,bot,deal,view,score,month,label,matches,placement,group,tricks,nextDeal,automatic,kind,kindName,funds,eliminated,matchOver,canLowerCup} from './game.js'
+import {faces,back,deckArt} from './art.js'
 import {room,playerName} from './room.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
-import {preferences,settings,resizeRules} from './settings.js'
-import {effects,celebrate,turnChime} from './effects.js'
+import {preferences,settings,resizeRules,showLabels} from './settings.js'
+import {effects,celebrate,turnChime,cardSound,flyCards} from './effects.js'
 
 const $=id=>document.getElementById(id)
 const table=$('table')
+document.body.insertAdjacentHTML('afterbegin',deckArt)
 const pageTitle=document.title
 let camera=localStorage.getItem('godory.camera')==='1'
 const motion=()=>$('intensity').value!=='0' && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -75,39 +76,31 @@ function unlock(){
 }
 document.addEventListener('pointerdown',unlock)
 document.addEventListener('keydown',unlock)
-function slap(flip=false){
-  if(!audio || muted) return
-  for(const [freq,length,vol,delay] of [[flip?4600:2400,.043,.65,0],[flip?950:420,.09,.85,.009]]){
-    const buf=audio.createBuffer(1,Math.floor(audio.sampleRate*length),audio.sampleRate)
-    const samples=buf.getChannelData(0)
-    for(let i=0;i<samples.length;i++) samples[i]=(Math.random()*2-1)*(1-i/samples.length)**4
-    const src=audio.createBufferSource(), filter=audio.createBiquadFilter(), gain=audio.createGain()
-    src.buffer=buf
-    filter.type='lowpass'
-    filter.frequency.value=freq
-    gain.gain.value=vol
-    src.connect(filter).connect(gain).connect(audio.destination)
-    src.start(audio.currentTime+delay)
-  }
-}
 $('sound').onclick=()=>{
   muted=!muted
   localStorage.setItem('mute',muted?'1':'0')
   soundIcon()
   unlock()
-  slap()
+  if(!muted) cardSound(audio,true)
 }
 $('previewFx').onclick=()=>{
   $('help').close()
   celebrate('고도리!','효과 미리보기 · +5점',3,muted?null:audio)
 }
 
+const visibleLabel=id=>label(id,state,showLabels)
+const captionLabel=id=>`<span data-caption="${id}">${visibleLabel(id)}</span>`
+document.addEventListener('change',e=>{
+  if(!e.target.matches('[data-label]')) return
+  for(const el of document.querySelectorAll('.card[data-id]')) el.title=visibleLabel(+el.dataset.id)
+  for(const el of document.querySelectorAll('[data-caption]')) el.textContent=visibleLabel(+el.dataset.caption)
+})
 const card=(id,cls='',action='')=>{
   const tag=action?'button':'span'
-  const title=label(id,state)
+  const title=visibleLabel(id)
   const type=kindName(id,state)
   const stamp=`<small aria-hidden="true"><span>${id>=48?'福':month(id)+'<i>월</i>'}</span><b data-kind="${type}">${type}</b></small>`
-  return `<${tag} class="card ${cls}" data-id="${id}" ${action} title="${title}" aria-label="${title}">${faces[id]??bonusFace(id)}${stamp}</${tag}>`
+  return `<${tag} class="card ${cls}" data-id="${id}" ${action} title="${title}" aria-label="${label(id,state)}">${faces[id]??bonusFace(id)}${stamp}</${tag}>`
 }
 function collected(ids,expanded=false){
   return ['광','열','띠','피'].map(t=>{
@@ -198,11 +191,11 @@ function broadcast(){
     caption='바닥패 선택 중'
   }else if(phase==='flip'){
     cards=take.length?take:played===undefined?[]:[played]
-    caption=played===undefined?(take.length?'폭탄':'더미 뒤집기'):label(played,state)
+    caption=played===undefined?(take.length?'폭탄':'더미 뒤집기'):captionLabel(played)
   }else if(phase==='collect'){
     // A miss or a ppuk still needs to show the card just turned over.
     cards=take.includes(drawn)?take:[...take,...matches(field,drawn)]
-    caption=label(drawn,state)
+    caption=captionLabel(drawn)
   }else if(phase==='cup' && turn!==seat && state.rules.display!==2){
     cards=[32]
     caption='국진 선택 중'
@@ -215,10 +208,13 @@ function closeUp({cards,current,caption}){
   const step=state.drawn===undefined?'낸 패':'뒤집은 패'
   return `<div id="field" class="broadcast" data-step="${step}" style="--count:${Math.max(1,cards.length)}">
     <div class="shot">${row||deck}</div>
-    <div class="caption"><bdi>${htmlName(state.turn)}</bdi> · ${caption}</div>
+    <div class="caption"><bdi>${htmlName(state.turn)}</bdi><span>${caption}</span></div>
   </div>`
 }
-function render(animate=true,leaveZoom=false){
+let cancelFlight
+function render(animate=true,leaveZoom=false,move=null){
+  cancelFlight?.()
+  cancelFlight=null
   if(drag) clearDrag()
   const wasLive=!!table.querySelector('.broadcast')
   const liveShot=broadcast()
@@ -230,7 +226,8 @@ function render(animate=true,leaveZoom=false){
     for(const el of focusCards.querySelectorAll('button[data-id]')) old.set(+el.dataset.id,el.getBoundingClientRect())
     $('focusView').close()
   }
-  const origin=table.querySelector('#p'+state.turn+' .hidden-hand')?.getBoundingClientRect()
+  const origin=table.querySelector('#p'+state.turn+' .hidden-hand .card:last-child')?.getBoundingClientRect()
+  const oldDeck=table.querySelector('.deck')?.getBoundingClientRect()
   const {hand,choices,phase,round,field:floor,drawn,result}=state
   const canPlay=interactive() && phase==='play'
   const guide=instruction(true)
@@ -313,20 +310,25 @@ function render(animate=true,leaveZoom=false){
     live.textContent=announcement
     document.title=guide?badge+' · '+pageTitle:pageTitle
     if(guide){
-      if(decision || phase==='play') turnChime(muted?null:audio,decision)
+      if(!move && (decision || phase==='play')) turnChime(muted?null:audio,decision)
       if($('intensity').value!=='0' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
         table.querySelector('.notice').animate([{scale:'.94'},{scale:'1.04'},{scale:'1'}],{duration:390})
     }
   }
   refreshClock()
-  if(!animate || matchMedia('(prefers-reduced-motion: reduce)').matches || camera && $('intensity').value==='0') return
+  if(!animate || !motion()) return
   if(wasLive && !liveShot){
     table.querySelector('#field')?.animate([{scale:'1.18',opacity:.35},{scale:'1',opacity:1}],{duration:300,easing:'ease-out'})
   }
   const deck=table.querySelector('.deck')?.getBoundingClientRect()
   if(!deck) return
+  if(move){
+    const origins=move.ids.map(id=>move.draw?oldDeck||deck:old.get(id)||origin||deck)
+    cancelFlight=flyCards(move,origins,card,move.contact)
+  }
   for(const el of table.querySelectorAll('[data-id]')){
     const id=+el.dataset.id
+    if(move?.ids.includes(id)) continue
     if(wasLive && !old.has(id) && id!==drawn && el.closest('#field')) continue
     const before=old.get(id) || (id===drawn?deck:origin||deck)
     const after=el.getBoundingClientRect()
@@ -369,22 +371,27 @@ function update(next){
     $('bubble').hidden=true
   }
   const changed=dealt || previous.rev!==state.rev
+  const move=dealt?null:placement(previous,state)
+  const contact=(interrupted=false)=>{
+    if(move){
+      const paired=move.targets.length>0
+      if(!muted) cardSound(audio,paired)
+      if(interrupted) return
+      if(state.turn===seat && $('intensity').value==='2' && motion()) navigator.vibrate?.(paired?19:8)
+      if(state.choices.length && interactive()) turnChime(muted?null:audio,true)
+    }
+    if(changed) focusDecision()
+    effects(state,previous,seat,displayName,muted?null:audio,dealt)
+  }
   // Keep an inspection open during other players' moves, until the next local action.
   const leaveZoom=changed && $('focusView').open && (previous?.turn===seat || interactive() || state.result)
-  render(!dealt,leaveZoom)
-  if(changed) focusDecision()
-  effects(state,previous,seat,displayName,muted?null:audio,dealt)
+  render(!dealt,leaveZoom,move && {...move,contact})
+  if(!cancelFlight) contact()
   if(dealt){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
       table.querySelectorAll('#hand .card,#field .card').forEach((el,i)=>el.animate([
         {opacity:0,transform:'translate(40px,-50px) rotate(16deg)'},{opacity:1,transform:'none'}
       ],{duration:230,delay:i*42,fill:'backwards'}))
-  }else if(previous.rev!==state.rev){
-    if(state.phase==='flip'||state.phase==='pick') {
-      setTimeout(()=>slap(),175)
-      if(state.turn===seat && $('intensity').value==='2' && !matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(14)
-    }else if(state.drawn!==undefined) setTimeout(()=>slap(true),165)
-    else if(previous.take.length) slap(true)
   }
 }
 function sync(){
@@ -630,7 +637,7 @@ const previewCards='#hand .card,#field .card'
 function previewCard(el){
   const loupe=$('loupe')
   const id=+el.dataset.id
-  loupe.innerHTML=card(id)+'<b>'+label(id,state)+'</b>'
+  loupe.innerHTML=card(id)+'<b>'+captionLabel(id)+'</b>'
   loupe.classList.toggle('below',el.getBoundingClientRect().top<innerHeight*.48)
   loupe.hidden=false
   previewed=true
