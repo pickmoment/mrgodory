@@ -1,0 +1,339 @@
+import {rules} from './rules.js'
+
+export const month = id => Math.floor(id/4)+1
+export const flowers = '송학 매화 벚꽃 흑싸리 난초 모란 홍싸리 공산 국화 단풍 오동 비'.split(' ')
+const kinds = ['광띠피피','열띠피피','광띠피피','열띠피피','열띠피피','열띠피피',
+  '열띠피피','광열피피','열띠피피','열띠피피','광쌍피피','광열띠쌍']
+export const kind = (id,g) => id===49 && g?.rules.bonus===2?'삼':
+  id>=48 || (id===32 && g?.cup===1)?'쌍':kinds[month(id)-1][id%4]
+export const group = (id,g) => ['삼','쌍'].includes(kind(id,g))?'피':kind(id,g)
+export const label = (id,g) => (id>=48?'보너스 ':month(id)+'월 '+flowers[month(id)-1]+' ')+
+  ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
+export const matches = (field,id) => field.filter(c=>month(c)===month(id))
+export function score(cards,g) {
+  const n = t => cards.filter(c=>group(c,g)===t).length
+  const light=n('광'), animal=n('열'), band=n('띠')
+  const pi=n('피')+cards.reduce((sum,c)=>sum+({쌍:1,삼:2}[kind(c,g)]||0),0)
+  const bonuses = [[5,'고도리',4,12,29],[3,'홍단',1,5,9],[3,'초단',13,17,25],[3,'청단',21,33,37]]
+    .filter(([, ,...ids])=>ids.every(id=>cards.includes(id)))
+  const base = [0,0,0,cards.includes(44)?2:3,4,15][light] + Math.max(0,animal-4)
+    + Math.max(0,band-4) + Math.max(0,pi-9) + bonuses.reduce((v,b)=>v+b[0],0)
+  return {light,animal,band,pi,base,bonuses:bonuses.map(b=>b[1])}
+}
+function shuffle(deck){
+  const random=crypto.getRandomValues(new Uint32Array(deck.length))
+  for(let i=deck.length-1;i>0;i--){
+    const j=random[i]%(i+1)
+    ;[deck[i],deck[j]]=[deck[j],deck[i]]
+  }
+  return deck
+}
+const four=cards=>cards.some(c=>matches(cards,c).length===4)
+export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={},carry=1) {
+  if(!Number.isInteger(size)||size<3||size>5) throw Error('3~5인만 가능합니다.')
+  const r=rules(config)
+  const deck=shuffle(Array.from({length:48},(_,i)=>i))
+  const order=Array.from({length:size},(_,i)=>(first+i)%size)
+  const hands=order.map(()=>{
+    const h=deck.splice(0,7)
+    return r.sort?h:h.sort((a,b)=>a-b)
+  })
+  const field=deck.splice(0,6)
+  if(!r.four && [field,...hands].some(four)) return deal(round,first,size,balance,r,carry)
+  const zeros=()=>order.map(()=>0)
+  const g={round,rev:0,turn:size===3?first:order[1],deck,field,hands,won:order.map(()=>[]),go:zeros(),
+    players:size===3?order:[first],waiting:size===3?[]:order.slice(1),sales:[],balance:[...balance],
+    thresholds:order.map(()=>r.goal),phase:size===3?'play':'join',choices:[],take:[],call:'',result:null,
+    rules:r,carry,cup:r.cup,shakes:zeros(),shown:order.map(()=>[]),skips:zeros(),turns:zeros(),
+    ppuk:{},steal:0,lastGo:-1,opening:[...balance]}
+  if(size===3) begin(g)
+  return g
+}
+export function nextDeal(g){
+  const first=g.players[0],size=g.hands.length
+  const leader=g.rules.rotate?(first+1)%size:g.result.winner<0?first:g.result.winner
+  const carry=g.result.winner<0 && g.rules.draw?(g.rules.stack?g.carry*2:2):1
+  return deal(g.round+1,leader,size,g.balance,g.rules,Math.min(carry,g.rules.cap||Number.MAX_SAFE_INTEGER))
+}
+export function sale(cards,r,forced=false){
+  const eligible=!forced || r.forced
+  const light=cards.some(c=>kind(c)==='광')
+  const sold=eligible?cards.filter(c=>kind(c)==='광' ||
+    ((kind(c)==='쌍'||(c===32&&r.cup===1)) && r.doublePrice && (r.alone||light))):[]
+  const price=sold.reduce((n,c)=>n+(kind(c)==='광'?r.lightPrice:r.doublePrice),0)
+  return {sold,price,forced,shown:r.reveal?[...cards]:sold}
+}
+function chooseSeat(g,value){
+  function sitOut(i,forced){
+    g.sales.push({i,...sale(g.hands[i],g.rules,forced)})
+    g.deck.unshift(...g.hands[i])
+    g.hands[i]=[]
+  }
+  const i=g.waiting.shift()
+  if(value==='in') g.players.push(i)
+  else sitOut(i,false)
+  if(g.players.length===3) g.waiting.splice(0).forEach(p=>sitOut(p,true))
+  else if(g.players.length+g.waiting.length===3) g.players.push(...g.waiting.splice(0))
+  if(g.waiting.length) g.turn=g.waiting[0]
+  else begin(g)
+}
+function pay(g,from,to,amount){
+  g.balance[from]-=amount
+  g.balance[to]+=amount
+}
+function begin(g){
+  for(const {i,price} of g.sales){
+    for(const p of g.players.slice(g.rules.allPay?0:1)) pay(g,p,i,price)
+  }
+  if(!g.rules.bottom && g.sales.length) shuffle(g.deck)
+  // A bonus always has a normal replacement card below it.
+  if(g.rules.bonus) for(const id of [48,49]){
+    const pos=1+crypto.getRandomValues(new Uint32Array(1))[0]%g.deck.length
+    g.deck.splice(pos,0,id)
+  }
+  g.phase='play'
+  g.turn=g.players[0]
+  if(g.rules.four===1){
+    const winner=g.players.find(i=>four(g.hands[i]))??(four(g.field)?g.turn:null)
+    if(winner!==null){
+      g.shown[winner]=g.hands[winner].filter(c=>matches(g.hands[winner],c).length===4)
+      finish(g,winner,true)
+    }
+  }
+}
+function call(g,text){g.call+=(g.call?' ':'')+text}
+function stage(g,id,isDraw) {
+  const same=matches(g.field,id)
+  g.field.push(id)
+  g.choices=[]
+  if(isDraw && g.played!==undefined && month(g.played)===month(id)){
+    const all=matches(g.field,id)
+    if(all.length===3){
+      g.take=[]
+      g.ppuk[month(id)]=g.turn
+      const reward=!g.turns[g.turn]?g.rules.firstP:0
+      if(reward) for(const i of g.players) if(i!==g.turn) pay(g,i,g.turn,reward)
+      call(g,reward?'첫뻑! +'+reward*2:'뻑!')
+    }else{
+      g.take=all
+      g.steal+=all.length===2?g.rules.kiss:g.rules.doubleHit
+      call(g,all.length===2?'쪽!':'따닥!')
+    }
+  }else if(same.length===2){
+    g.choices=same
+    g.phase=isDraw?'pickDraw':'pick'
+    return
+  }else if(same.length){
+    g.take.push(...same,id)
+    if(same.length===3){
+      const own=g.ppuk[month(id)]===g.turn
+      g.steal+=own?g.rules.selfP:1
+      call(g,own?'자뻑 먹기!':'뻑 먹기!')
+    }
+  }
+  g.phase=isDraw?'collect':'flip'
+}
+function finish(g,winner,total=false) {
+  const r=g.rules,s=score(g.won[winner],g),gos=g.go[winner]
+  const base=total?10:s.base+Math.min(gos,2)
+  const goFactor=gos<3?1:r.goTable?gos-1:2**(gos-2)
+  const common=goFactor*g.carry*2**g.shakes[winner]*(r.animals&&s.animal>=7?2:1)
+  const limit=r.cap||Infinity
+  const liable=r.goBak && g.lastGo!==winner?g.lastGo:-1
+  const rows=[]
+  for(const i of g.players){
+    if(i===winner) continue
+    const other=score(g.won[i],g)
+    const pi=!!(r.piBak && s.pi>=10 && other.pi<=r.piBak && (other.pi||r.zeroBak))
+    const light=!!(r.lightBak && s.light>=3 && !other.light)
+    const factor=Math.min(limit,common*(pi?2:1)*(light?2:1))
+    const payer=liable<0?i:liable
+    pay(g,payer,winner,base*factor)
+    rows.push({i,payer,pi,light,factor})
+  }
+  g.result={winner,points:base*Math.min(limit,common),base,total,rows,goFactor}
+  g.phase='end'
+}
+function next(g) {
+  if(!g.deck.length){
+    g.result={winner:-1,points:0,rows:[]}
+    g.phase='end'
+  }else{
+    g.turn=g.players[(g.players.indexOf(g.turn)+1)%3]
+    g.phase='play'
+  }
+}
+function checkScore(g){
+  const t=g.turn
+  if(score(g.won[t],g).base>=g.thresholds[t]){
+    if(!g.hands[t].length&&!g.skips[t]) finish(g,t)
+    else g.phase='decide'
+  }else next(g)
+}
+function collect(g) {
+  const t=g.turn
+  g.field=g.field.filter(c=>!g.take.includes(c))
+  if(!g.field.length && (g.deck.length||g.rules.last)){
+    g.steal+=g.rules.sweep
+    call(g,'싹쓸이!')
+  }
+  const steal=g.deck.length||g.rules.last?g.steal:0
+  for(let i=0;i<steal;i++){
+    g.won.forEach((pile,p)=>{
+      if(p===t) return
+      for(const type of ['피','쌍','삼']){
+        const index=pile.findIndex(c=>kind(c,g)===type)
+        if(index>=0){g.take.push(...pile.splice(index,1));break}
+      }
+    })
+  }
+  g.steal=0
+  g.turns[t]++
+  g.won[t].push(...g.take)
+  g.take=[]
+  delete g.played
+  delete g.drawn
+  if(g.cup===2 && g.won[t].includes(32)) g.phase='cup'
+  else checkScore(g)
+}
+
+// A bomb spends three cards now and leaves two opportunities to draw without playing.
+export function tricks(g,hand){
+  const r=g.rules,i=g.turn,out=[]
+  if(g.phase!=='play'||g.shaking) return out
+  for(const m of new Set(hand.map(month))){
+    const cards=hand.filter(c=>month(c)===m)
+    if(cards.length!==3) continue
+    const count=matches(g.field,cards[0]).length
+    if(r.bomb && count===1) out.push({value:'bomb'+m,text:m+'월 폭탄',cards})
+    if(r.shake && (!g.shakes[i]||r.shake===2) && !count)
+      out.push({value:'shake'+m,text:m+'월 흔들기',cards})
+  }
+  if(g.skips[i]) out.push({value:'skip',text:'더미만 뒤집기 ×'+g.skips[i]})
+  return out
+}
+function playCard(g,i,value){
+  const hand=g.hands[i]
+  if(hand.includes(value)){
+    if(g.shaking && month(value)!==g.shaking) return false
+    if(!g.shaking) g.call=''
+    delete g.shaking
+    hand.splice(hand.indexOf(value),1)
+    g.played=value
+    stage(g,value,false)
+    return true
+  }
+  const option=tricks(g,hand).find(t=>t.value===value)
+  if(!option) return false
+  g.call=''
+  if(value==='skip'){
+    g.skips[i]--
+    g.phase='flip'
+  }else if(value.startsWith('shake')){
+    g.shaking=month(option.cards[0])
+    g.shown[i].push(...option.cards)
+    g.shakes[i]++
+    call(g,g.shaking+'월 흔들기!')
+  }else{
+    g.hands[i]=hand.filter(c=>!option.cards.includes(c))
+    g.take.push(...option.cards,...matches(g.field,option.cards[0]))
+    g.field.push(...option.cards)
+    g.skips[i]+=2
+    g.steal++
+    if(g.rules.bomb===2) g.shakes[i]++
+    g.phase='flip'
+    call(g,'폭탄!')
+  }
+  return true
+}
+export function automatic(g){
+  return g.phase==='flip'?!g.rules.flip:g.phase==='collect' && (!g.rules.collect||!g.take.length)
+}
+export function act(g,player,value) {
+  if(player!==g.turn) return false
+  switch(g.phase){
+    case 'join':
+      if(!['in','out'].includes(value)) return false
+      chooseSeat(g,value)
+      break
+    case 'play':
+      if(!playCard(g,player,value)) return false
+      break
+    case 'pick':
+    case 'pickDraw': {
+      if(!g.choices.includes(value)) return false
+      const drawn=g.phase==='pickDraw'
+      g.take.push(drawn?g.drawn:g.played,value)
+      g.choices=[]
+      g.phase=drawn?'collect':'flip'
+      break
+    }
+    case 'flip':
+      if(value!=='tick' && !(value==='flip' && g.rules.flip)) return false
+      g.drawn=g.deck.pop()
+      while(g.drawn>=48){
+        g.won[player].push(g.drawn)
+        call(g,kind(g.drawn,g)==='삼'?'삼피!':'쌍피!')
+        g.drawn=g.deck.pop()
+      }
+      stage(g,g.drawn,true)
+      break
+    case 'collect':
+      if(value!=='tick' && !(value==='collect' && g.rules.collect)) return false
+      collect(g)
+      break
+    case 'cup':
+      if(!['animal','double'].includes(value)) return false
+      g.cup=Number(value==='double')
+      checkScore(g)
+      break
+    case 'decide':
+      if(value==='stop') finish(g,player)
+      else if(value==='go'){
+        g.lastGo=player
+        g.go[player]++
+        g.thresholds[player]=score(g.won[player],g).base+1
+        g.call=g.go[player]+'고!'
+        next(g)
+      }else return false
+      break
+    default: return false
+  }
+  g.rev++
+  return true
+}
+export function bot(g) {
+  const i=g.turn,hand=g.hands[i],ai=g.rules.ai
+  const choose=arr=>arr[Math.floor(Math.random()*arr.length)]
+  if(g.phase==='join'){
+    if(ai===2) return choose(['in','out'])
+    const price=sale(hand,g.rules).price
+    return price && (price>=2 || ai===1 && hand.filter(c=>kind(c,g)==='피').length>=3) ? 'out':'in'
+  }
+  if(g.phase==='decide'){
+    if(ai===2) return choose(['stop','go'])
+    return ai===1 || g.go[i]>=3 || hand.length+g.skips[i]<=1?'stop':'go'
+  }
+  if(g.phase==='cup'){
+    if(ai===2) return choose(['animal','double'])
+    return score(g.won[i],{...g,cup:1}).base>=score(g.won[i],{...g,cup:0}).base?'double':'animal'
+  }
+  if(['flip','collect'].includes(g.phase)) return 'tick'
+  const cards=g.choices.length?g.choices:hand.filter(c=>!g.shaking||month(c)===g.shaking)
+  const options=tricks(g,hand)
+  if(ai===2) return choose([...cards,...options.map(o=>o.value)])
+  const special=options.find(o=>o.value.startsWith('bomb')||ai===0&&o.value.startsWith('shake'))
+  if(special) return special.value
+  if(!cards.length) return 'skip'
+  const weight=c=>({광:5,열:3,띠:2,쌍:2,피:1}[kind(c,g)])
+  const value=c=>{
+    const same=matches(g.field,c)
+    return g.choices.length?weight(c):same.length?10+weight(c)+Math.max(...same.map(weight)):-weight(c)
+  }
+  if(g.skips[i] && !g.choices.length && !g.shaking && !cards.some(c=>value(c)>0)) return 'skip'
+  return cards.reduce((a,b)=>value(a)>=value(b)?a:b)
+}
+export function view(g,seat) {
+  const {hands,deck,thresholds,ppuk,turns,steal,lastGo,...publicState}=g
+  return {...publicState,field:g.phase==='join'?[]:g.field,counts:hands.map(h=>h.length),left:deck.length,hand:hands[seat]}
+}
