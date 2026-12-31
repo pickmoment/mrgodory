@@ -85,11 +85,14 @@ function shower(x,y,power,blue=false){
   }
   frame=requestAnimationFrame(draw)
 }
-function chime(audio,power,blue){
+export function turnChime(audio,decision){
+  chime(audio,1,false,decision?[988,740]:[659,880])
+}
+function chime(audio,power,blue,cue){
   if(!level||!audio||audio.state!=='running') return
-  const tones=blue?[185,117]:[[680],[523,784],[523,659,784,1047],[392,523,659,784,1047,1319,1568]][power]
+  const tones=cue || (blue?[185,117]:[[680],[523,784],[523,659,784,1047],[392,523,659,784,1047,1319,1568]][power])
   tones.forEach((hz,i)=>{
-    const t=audio.currentTime+i*(blue?.11:.068)
+    const t=audio.currentTime+(cue ? .32+i*.13 : i*(blue?.11:.068))
     const osc=audio.createOscillator(),amp=audio.createGain()
     osc.type=blue?'triangle':'sine'
     osc.frequency.setValueAtTime(hz,t)

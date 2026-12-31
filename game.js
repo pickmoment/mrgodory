@@ -1,4 +1,4 @@
-import {rules} from './rules.js'
+import {rules,defaultGoal} from './rules.js'
 
 export const month = id => Math.floor(id/4)+1
 export const flowers = '송학 매화 벚꽃 흑싸리 난초 모란 홍싸리 공산 국화 단풍 오동 비'.split(' ')
@@ -7,8 +7,8 @@ const kinds = ['광띠피피','열띠피피','광띠피피','열띠피피','열�
 export const kind = (id,g) => id===49 && g?.rules.bonus===2?'삼':
   id>=48 || (id===32 && g?.cup===1)?'쌍':kinds[month(id)-1][id%4]
 export const group = (id,g) => ['삼','쌍'].includes(kind(id,g))?'피':kind(id,g)
-export const label = (id,g) => (id>=48?'보너스 ':month(id)+'월 '+flowers[month(id)-1]+' ')+
-  ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
+export const kindName = (id,g) => ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
+export const label = (id,g) => (id>=48?'보너스 ':month(id)+'월 '+flowers[month(id)-1]+' ')+kindName(id,g)
 export const matches = (field,id) => field.filter(c=>month(c)===month(id))
 export function score(cards,g) {
   const n = t => cards.filter(c=>group(c,g)===t).length
@@ -30,28 +30,30 @@ function shuffle(deck){
 }
 const four=cards=>cards.some(c=>matches(cards,c).length===4)
 const broke=(r,points)=>r.startMoney+points*r.pointValue<=0
+const requiredPlayers=size=>Math.min(3,size)
+export const handSize=size=>size===2?10:7
 export const eliminated=(g,i)=>g.rules.bankruptcy===2 && broke(g.rules,g.opening[i])
 export function matchOver(g){
   if(!g.result) return false
   const r=g.rules
   if(r.bankruptcy===3) return g.balance.some(points=>broke(r,points))
-  return r.bankruptcy===2 && g.balance.filter(points=>!broke(r,points)).length<3
+  return r.bankruptcy===2 && g.balance.filter(points=>!broke(r,points)).length<requiredPlayers(g.balance.length)
 }
 export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={},carry=1,refills=Array(size).fill(0)) {
-  if(!Number.isInteger(size)||size<3||size>5) throw Error('3~5인만 가능합니다.')
-  const r=rules(config)
+  if(!Number.isInteger(size)||size<2||size>5) throw Error('2~5인만 가능합니다.')
+  const r=rules({goal:defaultGoal(size),...config})
   const deck=shuffle(Array.from({length:48},(_,i)=>i))
   // Keep seat numbers stable for spectators, the relay and cumulative scores.
   const seats=Array.from({length:size},(_,i)=>i)
   const order=seats.map(i=>(first+i)%size).filter(i=>r.bankruptcy!==2 || !broke(r,balance[i]))
-  if(order.length<3) throw Error('참가할 수 있는 사람이 3명 미만입니다.')
+  if(order.length<requiredPlayers(size)) throw Error('참가할 수 있는 사람이 '+requiredPlayers(size)+'명 미만입니다.')
   const joining=order.length>3
   const hands=seats.map(i=>{
     if(!order.includes(i)) return []
-    const h=deck.splice(0,7)
+    const h=deck.splice(0,handSize(size))
     return r.sort?h:h.sort((a,b)=>a-b)
   })
-  const field=deck.splice(0,6)
+  const field=deck.splice(0,size===2?8:6)
   if(!r.four && [field,...hands].some(four)) return deal(round,first,size,balance,r,carry,refills)
   const zeros=()=>seats.map(()=>0)
   const g={round,rev:0,turn:joining?order[1]:order[0],deck,field,hands,won:seats.map(()=>[]),go:zeros(),
@@ -139,7 +141,7 @@ function stage(g,id,isDraw) {
       g.ppuk[month(id)]=g.turn
       const reward=!g.turns[g.turn]?g.rules.firstP:0
       if(reward) for(const i of g.players) if(i!==g.turn) pay(g,i,g.turn,reward)
-      call(g,reward?'첫뻑! +'+reward*2:'뻑!')
+      call(g,reward?'첫뻑! +'+reward*(g.players.length-1):'뻑!')
     }else{
       g.take=all
       g.steal+=all.length===2?g.rules.kiss:g.rules.doubleHit
@@ -185,7 +187,7 @@ function next(g) {
     g.result={winner:-1,points:0,rows:[]}
     g.phase='end'
   }else{
-    g.turn=g.players[(g.players.indexOf(g.turn)+1)%3]
+    g.turn=g.players[(g.players.indexOf(g.turn)+1)%g.players.length]
     g.phase='play'
   }
 }

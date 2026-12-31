@@ -54,7 +54,7 @@ export const moneyFields=[
 export const bankruptcyOptions=[
   ['계속 진행','잔액이 0원 이하여도 그대로 계속 칩니다.'],
   ['리필','정산 후 잔액이 0원을 넘을 때까지 시작 금액만큼씩 채웁니다. 리필은 손익에서 제외합니다.'],
-  ['참가 제한','정산 후 잔액이 0원 이하면 다음 판부터 관전합니다. 남은 사람이 3명 미만이면 게임이 끝납니다.'],
+  ['참가 제한','정산 후 잔액이 0원 이하면 다음 판부터 관전합니다. 3~5인 판은 참가자가 3명 미만이면 끝나고, 맞고는 한 명이 파산하면 끝납니다.'],
   ['게임 종료','정산 후 한 명이라도 잔액이 0원 이하면 게임을 끝내고 최종 순위를 표시합니다.']
 ]
 const defaults={...Object.fromEntries([...fields,...moneyFields].map(([key,,v])=>[key,v])),bankruptcy:0}
@@ -93,7 +93,8 @@ export function decode(code){
   if(encode(r)!==code) throw Error('잘못된 판 규칙입니다.')
   return r
 }
-export const presetName=r=>Object.keys(presets).find(k=>ruleCode(presets[k])===ruleCode(r))||'우리 집 규칙'
+export const defaultGoal=size=>size===2?7:defaults.goal
+export const presetName=(r,size)=>Object.keys(presets).find(k=>ruleCode({...presets[k],goal:defaultGoal(size)})===ruleCode(r))||'우리 집 규칙'
 export const won=n=>n.toLocaleString('ko-KR')+'원'
 export const moneySummary=r=>'시작 '+won(r.startMoney)+' · 1점당 '+won(r.pointValue)+' · 파산 시 '+bankruptcyOptions[r.bankruptcy][0]
 export function saleText(r){

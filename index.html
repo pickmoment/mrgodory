@@ -11,16 +11,37 @@
 </head>
 <body>
 <header>
-  <h1><img src="icon-192.png" width="33" height="33" alt="">미스터 고도리</h1>
+  <h1><img src="icon-192.png" width="33" height="33" alt=""><span><span class="prefix">미스터 </span>고도리</span></h1>
   <button id="mode">연습판</button>
+  <div id="turnOrder" aria-label="진행 순서"></div>
   <nav>
+    <button id="focusOpen" title="집중 모드" aria-haspopup="dialog">집중</button>
     <button id="sound" title="소리 끄기" aria-label="소리 끄기"></button>
     <button id="rules" aria-label="게임 방법" title="게임 방법">?</button>
     <button class="gold" id="invite">친구와 치기</button>
   </nav>
 </header>
 <main id="table"></main>
+<aside id="loupe" hidden></aside>
+<div id="turnNotice" role="status" aria-atomic="true"></div>
 <aside id="bubble" role="status" hidden></aside>
+<dialog id="focusView" aria-labelledby="focusTitle">
+  <form method="dialog"><h2 id="focusTitle">집중 모드</h2><button>전체 판</button></form>
+  <div id="focusTabs" role="group" aria-label="크게 볼 패">
+    <button data-view="auto">자동</button>
+    <button data-view="hand">손패</button>
+    <button data-view="field">바닥패</button>
+    <button data-view="mine">내 먹은 패</button>
+    <button data-view="others">상대 먹은 패</button>
+  </div>
+  <div id="focusPlayers" role="group" aria-label="상대 선택"></div>
+  <div id="focusCards"></div>
+  <div id="focusNote" role="status"></div>
+  <div id="focusFooter">
+    <div id="focusStatus" role="status"><span></span><b></b></div>
+    <div id="focusActions"></div>
+  </div>
+</dialog>
 <dialog id="settings">
   <form method="dialog"><h2>판 규칙<button>닫기</button></h2></form>
   <button class="editName">내 이름 <b></b>변경</button>
@@ -45,8 +66,12 @@
   <form method="dialog"><h2>판 설명 <button>닫기</button></h2></form>
   <label>내 기기 효과 강도<select id="intensity"><option value="2">화끈하게 · 불꽃과 진동</option><option value="1">가볍게</option><option value="0">끄기</option></select></label>
   <button id="previewFx">효과 맛보기</button>
-  <p>각자 손패 7장, 바닥에 6장을 놓고 시작해요. 같은 달 그림을 맞추세요. 손패를 누르거나 위로 밀면 한 장을 내고 더미에서 한 장을 더 뒤집습니다. 바닥에 같은 달이 두 장이면 먹을 쪽을 고르세요.</p>
-  <p>각자 이름을 눌러 획득패와 흔든 패를 봅니다. 고를 한 뒤에는 점수가 올라야 다시 선택할 수 있어요. 왼쪽 위 인원 표시에서 현재 판의 규칙을 확인할 수 있습니다.</p>
+  <p>집중 모드에서는 지금 진행하는 동작에 맞춰 패가 크게 보입니다. 자동 화면에서 패를 눌러 내거나 고르세요. 손패, 바닥패나 먹은 패를 따로 볼 때도 시간이 흐릅니다. 자동을 누르면 진행 화면으로 돌아옵니다.</p>
+  <p>패 왼쪽 위는 월, 오른쪽 위는 종류입니다. 광은 빨강, 피는 회색, 쌍피와 삼피는 청록색입니다.</p>
+  <p>왼쪽 위 인원 표시에서 2명을 고르면 맞고를 칩니다. 맞고는 손패 10장, 바닥패 8장으로 시작하고 기본 7점부터 고·스톱을 선택합니다. 3~5인은 손패 7장, 바닥패 6장으로 시작해요.</p>
+  <p>금색 안내에 ‘내 차례’가 뜨면 손패를 누르거나 위로 밀어 한 장을 내세요. ‘선택 필요’가 뜨면 강조된 패나 버튼을 고르세요. 바닥에 같은 달이 두 장이면 가져갈 한 장을 고릅니다.</p>
+  <p>상단의 ‘지금 → 다음’에서 이름을 누르면 그 사람의 현황을 볼 수 있습니다. 손패나 바닥패를 길게 누르면 크게 보입니다. 누른 채로 옆 패로 옮겨 보세요. 확대 중에 손을 떼면 패를 내지 않고 닫습니다.</p>
+  <p>각자 이름이나 획득패를 눌러 가져간 패와 흔든 패를 봅니다. 고를 한 뒤에는 점수가 올라야 다시 선택할 수 있어요. 왼쪽 위 인원 표시에서 현재 판의 규칙을 확인할 수 있습니다.</p>
   <p>직접 진행할 때는 더미를 눌러 뒤집고 금색 테두리 패를 내 쪽으로 쓸거나 걷기 버튼을 누르세요. 직접 정렬은 손패를 좌우로 끌어 옮깁니다. 시간 안에 고르지 않으면 컴퓨터가 대신 한 수를 둡니다.</p>
   <h3>이 판의 점수</h3>
   <p>국진을 ‘중간 변경’으로 설정하면 처음에는 열끗입니다. 내 차례에 패를 내기 전이나 고·스톱을 정할 때 ‘국진 쌍피로 내리기’를 누르세요. 한번 내리면 열끗으로 되돌릴 수 없습니다.</p>

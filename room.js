@@ -1,4 +1,4 @@
-import {view} from './game.js'
+import {view,handSize} from './game.js'
 import {encode,decode,rules} from './rules.js'
 
 const bytes = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0))
@@ -24,11 +24,12 @@ function safeView(data){
   const list=(v,max,n)=>Array.isArray(v) && v.length<=n && v.every(c=>Number.isInteger(c)&&c>=0&&c<=max)
   const cards=v=>list(v,49,50)
   const n=g.counts.length
-  return n>=Math.max(data.seats,3) && list(g.counts,7,5) && list(g.players,n-1,3) &&
-    list(g.waiting,n-1,4) && list(g.substitutes??[],n-1,4) && list(g.go,7,n) &&
+  const limit=handSize(n)
+  return n>=data.seats && list(g.counts,limit,5) && list(g.players,n-1,Math.min(n,3)) &&
+    list(g.waiting,n-1,4) && list(g.substitutes??[],n-1,4) && list(g.go,limit,n) &&
     Number.isInteger(g.turn) && g.turn>=0 && g.turn<n && Number.isInteger(g.left) &&
     Number.isSafeInteger(g.carry) && Number.isSafeInteger(g.deadline??0) &&
-    list(g.shakes,7,n) && list(g.skips,7,n) && g.shown.length===n && g.shown.every(cards) &&
+    list(g.shakes,limit,n) && list(g.skips,limit,n) && g.shown.length===n && g.shown.every(cards) &&
     g.opening.length===n && g.opening.every(Number.isSafeInteger) &&
     (g.refills===undefined || (g.refills.length===n && list(g.refills,Number.MAX_SAFE_INTEGER,n))) &&
     [g.field,g.hand,g.take,g.choices].every(cards) && g.won.length===n && g.won.every(cards) &&

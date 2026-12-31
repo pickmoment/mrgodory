@@ -11,7 +11,7 @@ test('이름의 앞뒤 공백과 제어 문자를 정리하고 8자까지 허용
   for(const value of ['123456789','   ',null,{}]) assert.equal(playerName(value),'')
 })
 
-test('친구 방에서 입장, 이름 변경과 초기화가 판 진행과 별개로 공유된다',async t=>{
+function localRoom(t){
   const sockets=new Set(),state={},wire=[],clients=[],names=[],views=[],configs=[]
   const original=globalThis.WebSocket
   t.after(()=>{
@@ -44,14 +44,40 @@ test('친구 방에서 입장, 이름 변경과 초기화가 판 진행과 별�
     }
     assert.fail('친구 방 동기화 시간 초과')
   }
-  async function join(name){
+  async function join(name,onAction){
     const i=clients.length
     clients.push(await room({program:'mrgodory',session:'local',hostKey:clients[0]?.host,name,
-      onStatus:()=>{},onSeats:(_,list)=>names[i]=list,onView:(g,seat,config)=>{
+      onAction,onStatus:()=>{},onSeats:(_,list)=>names[i]=list,onView:(g,seat,config)=>{
         views[i]=g
         configs[i]=config
       }}))
   }
+  return {join,waitFor,clients,names,views,configs,state,wire}
+}
+
+test('맞고 친구 방에서 손패 10장과 손님의 첫 수를 공유한다',async t=>{
+  const {join,waitFor,clients,views,configs,state}=localRoom(t)
+  const game=deal(1,1,2)
+  await join('방장',(seat,{value})=>{
+    if(act(game,seat,value)) clients[0].publish(game)
+  })
+  await waitFor(()=>state.godory)
+  clients[0].configure(game.rules,2)
+  await join('손님')
+  await waitFor(()=>configs[1]?.goal===7)
+  clients[0].publish(game)
+  await waitFor(()=>views[1])
+  assert.deepEqual(views[1].counts,[10,10])
+  assert.deepEqual(views[1].hand,game.hands[1])
+  assert.equal(views[1].field.length,8)
+  assert.ok(!('hands' in views[1]))
+  await clients[1].play(views[1],views[1].hand[0])
+  await waitFor(()=>views[1].rev===1)
+  assert.deepEqual(views[1].counts,[10,9])
+})
+
+test('친구 방에서 입장, 이름 변경과 초기화가 판 진행과 별개로 공유된다',async t=>{
+  const {join,waitFor,clients,names,views,configs,state,wire}=localRoom(t)
   await join('달토끼')
   await waitFor(()=>state.godory)
   await join('별이')

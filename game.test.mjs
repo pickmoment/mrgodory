@@ -141,9 +141,54 @@ test('뻑, 쪽, 따닥 및 바닥 선택',()=>{
   }
 })
 
-test('3~5명 자동 진행에서 패 보존, 정산, 비공개 정보 확인',()=>{
+test('맞고는 두 사람에게 10장씩 나누고 바닥에 8장을 깔며 기본 7점부터 고를 선택한다',()=>{
+  const g=deal(1,1,2)
+  assert.deepEqual(g.players,[1,0])
+  assert.equal(g.turn,1)
+  assert.equal(g.phase,'play')
+  assert.deepEqual(g.hands.map(h=>h.length),[10,10])
+  assert.equal(g.field.length,8)
+  assert.equal(g.deck.length,20)
+  assert.deepEqual(g.thresholds,[7,7])
+  assert.deepEqual(deal(1,0,2,undefined,{goal:5}).thresholds,[5,5])
+  assert.equal(presetName(g.rules,2),'친구 고스톱')
+  assert.throws(()=>deal(1,0,1))
+  g.phase='collect'
+  g.won[1]=[0,8,28]
+  assert.ok(act(g,1,'tick'))
+  assert.equal(g.turn,0)
+  g.phase='collect'
+  g.won[0]=[1,5,9,4,12,29]
+  assert.ok(act(g,0,'tick'))
+  assert.equal(g.phase,'decide')
+  assert.ok(act(g,0,'stop'))
+  assert.equal(g.result.rows.length,1)
+  assert.deepEqual(g.balance,[8,-8])
+  const next=nextDeal(g)
+  assert.deepEqual(next.players,[0,1])
+  assert.deepEqual(next.balance,g.balance)
+  assert.equal(next.rules.goal,7)
+})
+
+test('맞고 첫뻑은 한 명이 지급하고 참가 제한은 파산할 때만 판을 끝낸다',()=>{
+  const g=deal(1,0,2,undefined,{firstP:3,bankruptcy:2,startMoney:400})
+  g.hands[0]=[0,3]
+  g.field=[1]
+  g.deck=[23,2]
+  for(const v of [0,'tick']) assert.ok(act(g,0,v))
+  assert.deepEqual(g.balance,[3,-3])
+  assert.equal(g.call,'첫뻑! +3')
+  g.result={winner:-1}
+  assert.equal(matchOver(g),false)
+  assert.equal(nextDeal(g).players.length,2)
+  g.balance=[4,-4]
+  assert.equal(matchOver(g),true)
+  assert.throws(()=>nextDeal(g))
+})
+
+test('2~5명 자동 진행에서 패 보존, 정산, 비공개 정보 확인',()=>{
   for(let i=0;i<500;i++){
-    const size=3+i%3,g=deal(1,i%size,size)
+    const size=2+i%4,g=deal(1,Math.floor(i/4)%size,size)
     while(!g.result){
       assert.ok(act(g,g.turn,bot(g)))
       assert.ok(g.rev<=130)
@@ -363,7 +408,7 @@ test('무작위 규칙으로 1000판 완주 및 48장과 보너스피 보존',()
       const keys=Object.keys(values)
       config[key]=+keys[Math.floor(Math.random()*keys.length)]
     }
-    const n=3+k%3,g=deal(1,k%n,n,undefined,config)
+    const n=2+k%4,g=deal(1,Math.floor(k/4)%n,n,undefined,config)
     while(!g.result){
       assert.ok(act(g,g.turn,bot(g)))
       assert.ok(g.rev<120)
