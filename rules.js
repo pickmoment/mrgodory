@@ -6,12 +6,11 @@ export const sections=[
     ['doublePrice','쌍피 한 장',1,{0:'판매 불가',1:'1점',2:'2점'}],
     ['alone','쌍피만 판매',1,toggle],
     ['allPay','판매 대금 부담',0,{0:'선 제외 2명',1:'참가자 3명'}],
-    ['forced','자동으로 빠져도 판매',1,toggle],
     ['reveal','빠진 손패 공개',0,{0:'판매패만',1:'손패 전체'}],
     ['bottom','빠진 패 처리',0,{0:'다시 섞기',1:'더미 아래'}]
   ]],
   ['패와 특수 규칙',[
-    ['cup','국진 · 9월 술잔',2,{0:'열끗',1:'쌍피',2:'먹은 사람 선택'}],
+    ['cup','국진 · 9월 술잔',3,{0:'열끗 고정',1:'쌍피 고정',2:'획득 시 선택',3:'중간 변경'}],
     ['bonus','보너스피',0,{0:'없음',1:'쌍피 두 장',2:'쌍피와 삼피'}],
     ['shake','흔들기',1,{0:'없음',1:'한 번',2:'여러 번'}],
     ['bomb','폭탄',1,{0:'없음',1:'허용',2:'흔들기 배수도 적용'}],
@@ -77,16 +76,19 @@ export function rules(input={}){
   if(result.bankruptcy && !result.startMoney) result.startMoney=defaults.startMoney
   return Object.freeze(result)
 }
-const ruleCode=input=>fields.map(([k])=>input[k].toString(36)).join('')
+// Keep the former auto-sale flag at position 4 so other relay fields stay aligned.
+const wireKeys=fields.map(([key])=>key)
+wireKeys.splice(4,0,null)
+const ruleCode=input=>wireKeys.map(k=>k===null?'1':input[k].toString(36)).join('')
 export function encode(input){
   const code=ruleCode(input)
   if(!input.bankruptcy && input.startMoney===defaults.startMoney && input.pointValue===defaults.pointValue) return code
   return code+'.'+input.startMoney+'.'+input.pointValue+(input.bankruptcy?'.'+input.bankruptcy:'')
 }
 export function decode(code){
-  if(typeof code!=='string'||code.split('.')[0].length!==fields.length) throw Error('판 규칙 버전을 확인하세요.')
+  if(typeof code!=='string'||code.split('.')[0].length!==wireKeys.length) throw Error('판 규칙 버전을 확인하세요.')
   const [,startMoney,pointValue,bankruptcy]=code.split('.')
-  const r=rules({...Object.fromEntries(fields.map(([k],i)=>[k,parseInt(code[i],36)])),
+  const r=rules({...Object.fromEntries(wireKeys.flatMap((k,i)=>k===null?[]:[[k,parseInt(code[i],36)]])),
     startMoney:Number(startMoney),pointValue:Number(pointValue),bankruptcy:Number(bankruptcy)})
   if(encode(r)!==code) throw Error('잘못된 판 규칙입니다.')
   return r

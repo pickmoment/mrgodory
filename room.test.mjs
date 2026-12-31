@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setTimeout as sleep} from 'node:timers/promises'
 import {room,playerName} from './room.js'
-import {deal} from './game.js'
+import {act,deal} from './game.js'
 import {rules} from './rules.js'
 
 test('이름의 앞뒤 공백과 제어 문자를 정리하고 8자까지 허용한다',()=>{
@@ -61,11 +61,11 @@ test('친구 방에서 입장, 이름 변경과 초기화가 판 진행과 별�
   for(const list of names) assert.deepEqual(list,['달토끼','별이',''])
   await clients[0].rename('해님')
   await waitFor(()=>names[2][0]==='해님')
-  const custom=rules({startMoney:30000,pointValue:300,bankruptcy:1})
-  clients[0].configure(custom,3)
+  const custom=rules({startMoney:30000,pointValue:300,bankruptcy:1,cup:3})
+  clients[0].configure(custom,5)
   await waitFor(()=>configs[1]?.pointValue===300 && configs[2]?.pointValue===300)
   assert.deepEqual(configs[1],custom)
-  const game=deal(1,0,3,undefined,custom)
+  const game=deal(1,0,5,undefined,custom)
   clients[0].publish(game)
   await waitFor(()=>views[1] && views[2])
   assert.deepEqual(views[2].rules,custom)
@@ -75,5 +75,23 @@ test('친구 방에서 입장, 이름 변경과 초기화가 판 진행과 별�
   await clients[1].rename('')
   await waitFor(()=>names.every(list=>list[1]===''))
   assert.deepEqual(views,before)
+  assert.ok(act(game,1,'out'))
+  assert.ok(act(game,2,'in'))
+  assert.ok(act(game,3,'in'))
+  clients[0].publish(game)
+  await waitFor(()=>views[1].phase==='play' && views[2].phase==='play')
+  for(const g of views.slice(1)){
+    assert.deepEqual(g.sales,game.sales)
+    assert.deepEqual(g.balance,game.balance)
+    assert.equal(g.balance[1],0)
+    assert.deepEqual(g.sales[0].shown,[])
+    assert.equal(g.sales[1].forced,true)
+  }
+  game.won[0]=[32]
+  assert.ok(act(game,0,'double'))
+  clients[0].publish(game)
+  await waitFor(()=>views[1].cup===1 && views[2].cup===1)
+  assert.equal(views[2].turn,0)
+  assert.equal(views[2].rules.cup,3)
   assert.doesNotMatch(wire.join(''),/달토끼|별이|해님|단비/)
 })

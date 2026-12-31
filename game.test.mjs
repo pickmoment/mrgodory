@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver} from './game.js'
+import {score,deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup} from './game.js'
 import {rules,fields,encode,decode,presets,presetName} from './rules.js'
 
 test('시작 금액과 점당 금액은 프리셋과 별도로 저장하고 공유한다',()=>{
@@ -14,14 +14,15 @@ test('시작 금액과 점당 금액은 프리셋과 별도로 저장하고 공�
 })
 
 test('광팔이와 나가리 후 잔액을 이월하고 다음 판 손익만 따로 계산한다',()=>{
-  const g=deal(1,0,4,undefined,{startMoney:1000,pointValue:200})
+  const g=deal(1,2,4,undefined,{startMoney:1000,pointValue:200})
   g.hands[1]=[0,41,47,2,3,5,6]
-  assert.ok(act(g,1,'out'))
-  assert.deepEqual(g.balance.map((_,i)=>funds(g,i).balance),[1000,2200,400,400])
+  assert.ok(act(g,3,'in'))
+  assert.ok(act(g,0,'in'))
+  assert.deepEqual(g.balance.map((_,i)=>funds(g,i).balance),[400,2200,1000,400])
   g.result={winner:-1}
   const next=nextDeal(g)
   assert.deepEqual(funds(next,1),{balance:2200,change:0,points:0,total:1200,refills:0,added:0})
-  assert.equal(funds(next,2).balance,400)
+  assert.equal(funds(next,3).balance,400)
   assert.equal(funds(deal(1,0,4,undefined,g.rules),1).balance,1000)
 })
 
@@ -85,27 +86,27 @@ test('참가 제한은 좌석을 유지하고 선과 광팔이, 손패 배분에
   assert.equal(matchOver(last),true)
 })
 
-test('광, 쌍피 둘 다 팔고 선은 내지 않는다',()=>{
+test('직접 죽으면 광과 쌍피가 있어도 팔지 못하고 자동으로 빠진 사람만 대금을 받는다',()=>{
   const g=deal(1,4,5)
-  const cards=[0,41,47,2,3,5,6]
-  for(const c of cards){
+  const hands=[[0,[0,41,47,2,3,5,6]],[3,[8,28,16,17,18,21,22]]]
+  for(const [seat,cards] of hands) for(const c of cards){
     const piles=[g.deck,g.field,...g.hands]
     const source=piles.find(p=>p.includes(c))
     const index=source.indexOf(c)
-    const replace=g.hands[0].findIndex(v=>!cards.includes(v))
-    if(source!==g.hands[0]) [source[index],g.hands[0][replace]]=[g.hands[0][replace],c]
+    const replace=g.hands[seat].findIndex(v=>!cards.includes(v))
+    if(source!==g.hands[seat]) [source[index],g.hands[seat][replace]]=[g.hands[seat][replace],c]
   }
   assert.deepEqual(view(g,1).field,[])
   assert.ok(!act(g,1,'in'))
+  assert.equal(bot(g),'in')
   assert.ok(act(g,0,'out'))
+  assert.deepEqual(g.sales[0],{i:0,forced:false,price:0,sold:[],shown:[]})
   assert.ok(act(g,1,'in'))
   assert.ok(act(g,2,'in'))
   assert.deepEqual(g.players,[4,1,2])
-  assert.equal(g.sales[0].price,3)
-  assert.equal(g.balance[4],0)
-  assert.equal(g.balance[0],6)
-  const owed=3+g.sales[1].price
-  assert.deepEqual(g.balance.slice(1,3),[-owed,-owed])
+  assert.equal(g.sales[1].forced,true)
+  assert.equal(g.sales[1].price,2)
+  assert.deepEqual(g.balance,[0,-2,-2,4,0])
   assert.equal(g.deck.length,21)
   assert.equal(g.hands[0].length,0)
   assert.equal(g.hands[3].length,0)
@@ -118,7 +119,8 @@ test('광 점수와 단, 고도리, 쌍피',()=>{
   assert.equal(score([4,12,29]).base,5)
   assert.equal(score([1,5,9]).base,3)
   assert.equal(score([2,3,6,7,10,11,41,47]).base,1)
-  assert.equal(sale([32],rules()).price,0)
+  assert.equal(sale([32],rules(),true).price,0)
+  assert.equal(sale([32],rules({cup:1}),true).price,1)
 })
 
 test('뻑, 쪽, 따닥 및 바닥 선택',()=>{
@@ -165,19 +167,31 @@ test('프리셋, 선택지 전체 직렬화와 배포 규칙 고정',()=>{
   assert.throws(()=>decode('invalid'))
 })
 
-test('광팔이 단가, 공개 범위와 선 부담',()=>{
+test('이전 설정과 관계없이 자동으로 빠진 사람에게만 광팔이 단가와 선 부담을 적용한다',()=>{
   const r=rules({lightPrice:3,doublePrice:2,allPay:1,alone:0,reveal:1,forced:0,bottom:1})
-  assert.equal(sale([41,47],r).price,0)
-  assert.equal(sale([0,41,47],r).price,7)
-  assert.equal(sale([0,41,47],r,true).price,0)
+  assert.equal(sale([41,47],r,true).price,0)
+  assert.equal(sale([0,41,47],r,true).price,7)
+  assert.equal(sale([0,41,47],r,false).price,0)
   const g=deal(1,0,4,undefined,r)
-  const returned=[...g.hands[1]],deck=[...g.deck]
-  act(g,1,'out')
-  const pay=sale(returned,r).price
+  const returned=[...g.hands[3]],deck=[...g.deck]
+  act(g,1,'in')
+  act(g,2,'in')
+  const pay=sale(returned,r,true).price
   assert.deepEqual(g.sales[0].shown,returned)
   assert.deepEqual(g.deck,[...returned,...deck])
   assert.equal(g.balance[0],0-pay)
-  assert.equal(g.balance[1],3*pay)
+  assert.equal(g.balance[3],3*pay)
+})
+
+test('두 명이 직접 죽으면 남은 두 명이 자동 참가하고 대금 이동이 없다',()=>{
+  const g=deal(1,0,5,undefined,{reveal:1})
+  const returned=[...g.hands[1]]
+  assert.ok(act(g,1,'out'))
+  assert.ok(act(g,2,'out'))
+  assert.deepEqual(g.players,[0,3,4])
+  assert.deepEqual(g.sales[0].shown,returned)
+  assert.ok(g.sales.every(s=>!s.forced && !s.sold.length && !s.price))
+  assert.deepEqual(g.balance,[0,0,0,0,0])
 })
 
 test('흔들기, 폭탄과 추가 뒤집기',()=>{
@@ -218,6 +232,86 @@ test('국진 선택과 연속 보너스',()=>{
   act(g,0,'double')
   assert.equal(score(g.won[0],g).pi,7)
   assert.equal(score(g.won[0],g).animal,0)
+})
+
+test('중간 변경은 국진을 열끗으로 보관하고 소유자 차례에 한 번만 내린다',()=>{
+  const g=deal(1,0,3,undefined,{cup:3})
+  g.field=[33,8]
+  g.hands[0]=[32,5]
+  g.deck=[9,20]
+  assert.equal(sale([32],g.rules,true).price,0)
+  assert.equal(act(g,0,'double'),false)
+  for(const v of [32,'tick','tick']) assert.ok(act(g,0,v))
+  assert.equal(g.phase,'play')
+  assert.equal(g.turn,1)
+  assert.equal(score(g.won[0],g).animal,1)
+  assert.equal(act(g,1,'double'),false)
+  assert.equal(act(g,0,'double'),false)
+  g.turn=0
+  const before=view(g,0)
+  const pi=score(g.won[0],g).pi
+  assert.equal(canLowerCup(before),true)
+  assert.ok(act(g,0,'double'))
+  assert.equal(g.rev,before.rev+1)
+  assert.equal(g.phase,'play')
+  assert.equal(g.turn,0)
+  assert.deepEqual(g.hands[0],[5])
+  assert.equal(score(g.won[0],g).animal,0)
+  assert.equal(score(g.won[0],g).pi,pi+2)
+  assert.equal(canLowerCup(view(g,0)),false)
+  assert.equal(act(g,0,'animal'),false)
+  assert.equal(act(g,0,'double'),false)
+  assert.ok(act(g,0,5))
+  g.result={winner:0}
+  assert.equal(nextDeal(g).cup,0)
+})
+
+test('쌍피로 내려 기준 점수를 채우면 고·스톱을 선택하고 마지막 수에는 바로 정산한다',()=>{
+  for(const last of [false,true]){
+    const g=deal(1,0,3,undefined,{cup:3})
+    g.phase='collect'
+    g.hands[0]=last?[]:[4]
+    g.won[0]=[32,2,3,6,7,10,11,14,15,18,19]
+    g.take=[22]
+    g.field=[22,5]
+    assert.ok(act(g,0,'tick'))
+    assert.equal(g.phase,'cup')
+    assert.equal(bot(g),'double')
+    assert.ok(act(g,0,'double'))
+    assert.equal(g.phase,last?'end':'decide')
+    if(!last) assert.ok(act(g,0,'stop'))
+    assert.equal(g.result.base,4)
+  }
+})
+
+test('열끗 유지 후 다시 선택할 수 있고 고·스톱 중 전환하면 점수를 다시 판정한다',()=>{
+  const g=deal(1,0,3,undefined,{cup:3})
+  g.phase='collect'
+  g.won[0]=[32,2,3,6,7,10,11,14,15,18,19]
+  assert.ok(act(g,0,'tick'))
+  assert.equal(g.phase,'cup')
+  assert.ok(act(g,0,'animal'))
+  assert.equal(g.turn,1)
+  g.turn=0
+  assert.ok(canLowerCup(g))
+  g.won[0]=[32,12,16,20,24,29,36,45]
+  g.phase='decide'
+  assert.equal(score(g.won[0],g).base,4)
+  assert.ok(act(g,0,'double'))
+  assert.equal(score(g.won[0],g).base,3)
+  assert.equal(g.phase,'decide')
+  assert.ok(act(g,0,'stop'))
+  assert.equal(g.result.base,3)
+})
+
+test('고정 및 획득 시 선택 규칙에서는 나중에 국진을 내릴 수 없다',()=>{
+  for(const cup of [0,1,2]){
+    const g=deal(1,0,3,undefined,{cup})
+    g.won[0]=[32]
+    if(cup===2) g.cup=0
+    assert.equal(canLowerCup(g),false)
+    assert.equal(act(g,0,'double'),false)
+  }
 })
 
 test('첫뻑 보상과 자뻑 먹기',()=>{

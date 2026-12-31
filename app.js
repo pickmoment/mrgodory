@@ -1,4 +1,4 @@
-import {act,bot,deal,view,score,month,label,matches,group,sale,tricks,nextDeal,automatic,kind,funds,eliminated,matchOver} from './game.js'
+import {act,bot,deal,view,score,month,label,matches,group,tricks,nextDeal,automatic,kind,funds,eliminated,matchOver,canLowerCup} from './game.js'
 import {faces,back} from './art.js'
 import {room,playerName} from './room.js'
 import {presetName,saleText,won,moneySummary,encode} from './rules.js'
@@ -136,7 +136,7 @@ function message(){
   if(playing && !connected) return '연결 확인 중'
   if(phase==='join') return interactive()?'이번 판 치실래요?':htmlName(turn)+' 선택 중'
   if(phase==='decide') return turn===seat?'고, 스톱?':htmlName(turn)+' 고민 중'
-  if(phase==='cup') return interactive()?'국진 선택':htmlName(turn)+' 국진 선택 중'
+  if(phase==='cup') return interactive()?(state.rules.cup===3?'국진을 내릴까요?':'국진 선택'):htmlName(turn)+' 국진 선택 중'
   if(phase==='collect' && interactive() && !automatic(state)) return call||'패를 내 쪽으로 쓸어주세요'
   if(phase==='flip' && interactive() && !automatic(state)) return call||'더미를 눌러주세요'
   if(phase==='collect') return call || (state.take.length?'패를 걷습니다':'아쉽네요')
@@ -172,38 +172,38 @@ function render(animate=true){
   const others=joining?state.counts.map((_,i)=>(seat+i+1)%state.counts.length).slice(0,-1).filter(i=>!eliminated(state,i))
     :[1,2].map(n=>state.players[(state.players.indexOf(bottom)+n)%3])
   const r=state.rules
-  const quote=sale(hand,r)
   const payers=r.allPay?3:2
   const manualFlip=interactive() && phase==='flip' && r.flip
   const manualCollect=interactive() && phase==='collect' && !automatic(state)
   const extra=canPlay?tricks(state,hand):[]
+  if(interactive() && canLowerCup(state)) extra.push({value:'double',text:'국진 쌍피로 내리기'})
   const arranged=r.sort?manualOrder.filter(c=>hand.includes(c)):hand
   const tools=extra.map(o=>`<button data-play="${o.value}">${o.text}</button>`).join('')
-  const hint=c=>joining?quote.sold.includes(c):r.hint===0 && matches(floor,c).length
+  const hint=c=>!joining && r.hint===0 && matches(floor,c).length
   const canUse=c=>canPlay&&(!state.shaking||state.shaking===month(c))
   const order=Array.from({length:state.counts.length},(_,i)=>(state.players[0]+i)%state.counts.length)
   const roster=order.map(i=>{
     const sold=state.sales.find(s=>s.i===i)
-    const status=eliminated(state,i)?'파산 관전':sold?'빠짐 +'+sold.price*payers:state.players[0]===i?'선':state.players.includes(i)?'참가':state.turn===i?'선택 중':'대기'
+    const status=eliminated(state,i)?'파산 관전':sold?'죽음':state.players[0]===i?'선':state.players.includes(i)?'참가':state.turn===i?'선택 중':'대기'
     return `<span class="${state.turn===i?'now':''}"><bdi>${htmlName(i)}</bdi><b>${status}</b></span>`
   }).join('')
-  const sales=state.sales.map(s=>`<button data-detail="${s.i}"><bdi>${htmlName(s.i)}</bdi> · ${s.price?'광팔이 +'+s.price*payers:'쉬는 중'}</button>`).join('')
+  const sales=state.sales.map(s=>`<button data-detail="${s.i}"><bdi>${htmlName(s.i)}</bdi> · ${!s.forced?'죽음':s.price?'광팔이 +'+s.price*payers:'자동 빠짐'}</button>`).join('')
   table.innerHTML=`
     <section class="others ${joining?'opening':''}">${others.map(player).join('')}</section>
     <section class="center">
-      ${joining?`<div class="join"><h2>광팔이</h2>
+      ${joining?`<div class="join"><h2>참가 선택</h2>
         <div class="unturned">${Array.from({length:6},(_,i)=>`<span class="card" style="rotate:${[-9,5,-3,7,-6,3][i]}deg">${back}</span>`).join('')}</div>
-        <div class="roster">${roster}</div><p>${saleText(r)}</p></div>`:`
+        <div class="roster">${roster}</div><p>자동으로 빠진 사람만 광팔이를 합니다.<br>${saleText(r)}</p></div>`:`
       <div class="sales">${sales}${state.carry>1?'<b>×'+state.carry+'</b>':''}${chatAllowed()?'<button id="chat">한마디</button>':''}</div>
       <div id="field" class="${groups>8?'dense':groups>6?'busy':''}">${field()}</div>
       <div id="stock">${manualFlip?'<button class="card deck manual" aria-label="더미 뒤집기" data-play="flip">'+back+'</button>':'<div class="card deck">'+(state.left?back:'')+'</div>'}<b>${state.left}장</b></div>`}
     </section>
     <div class="prompt ${tools?'special':''}"><span role="status">${over?'게임 종료':message()}<b id="clock"></b></span>
     ${tools}
-    ${interactive()&&phase==='cup'?'<button data-play="animal">열끗</button><button class="gold" data-play="double">쌍피</button>':''}
+    ${interactive()&&phase==='cup'?`<button data-play="animal">${r.cup===3?'열끗 유지':'열끗'}</button><button class="gold" data-play="double">${r.cup===3?'쌍피로 내리기':'쌍피'}</button>`:''}
     ${manualCollect?'<button class="gold" data-play="collect">걷기</button>':''}
     ${result?`<button id="settle">${over?'최종 순위':'정산'}</button>`:''}
-    ${joining && interactive()?`<button data-play="out">${quote.price?'팔기 +'+quote.price*payers:'쉬기'}</button><button class="gold" data-play="in">참가</button>`:''}
+    ${joining && interactive()?'<button data-play="out">죽기</button><button class="gold" data-play="in">치기</button>':''}
     ${deciding?'<button class="red" data-play="go">고!</button><button class="gold" data-play="stop">스톱</button>':''}
     ${result && (!playing||link?.hosting)?`<button class="gold" id="again">${over?'새 게임':'다음 판'}</button>`:''}
     </div>
@@ -300,11 +300,14 @@ function details(i){
   const cash=funds(state,i)
   $('detail').innerHTML=`<form method="dialog"><h2>${htmlName(i)} ${visible()?'· '+s.base+'점':''}<button>닫기</button></h2></form>
     ${i===seat?'<button class="editName">내 이름 설정</button>':''}
+    ${state.rules.cup===3 && state.won[i].includes(32) && (i===seat || state.rules.display!==2 || state.result)?
+      `<p>국진 · ${state.cup===1?'쌍피로 내렸습니다.':state.result?'열끗':'열끗으로 보관 중입니다. 내 차례에 한 번만 쌍피로 내릴 수 있습니다.'}</p>`:''}
     <p>${moneySummary(state.rules)}<br><strong>잔액 ${won(cash.balance)}</strong> · 이번 판 ${signedWon(cash.change)}
       <br>누적 손익 ${signedWon(cash.total)}${visible()?' ('+signed(state.balance[i])+'점)':''}
       ${cash.refills?`<br>누적 리필 ${cash.refills}회 · ${won(cash.refills*state.rules.startMoney)}`:''}</p>
-    ${sold?`광팔이 · ${sold.price}점 × ${payers}명 = +${sold.price*payers}점
-      <p>${sold.forced?'자동으로 빠짐 · ':''}${state.rules.reveal?'손패 전체':'판매패만 공개'}</p>${collected(sold.shown,true)}`:
+    ${sold?`<p>${!sold.forced?'죽기를 선택해 광팔이 없이 관전합니다.':sold.price?
+      `자동으로 빠짐 · 광팔이 ${sold.price}점 × ${payers}명 = +${sold.price*payers}점`:'자동으로 빠졌지만 판매할 패가 없습니다.'}</p>
+      ${sold.shown.length?`<p>${state.rules.reveal?'손패 전체':'판매패'}</p>${collected(sold.shown,true)}`:''}`:
     `<p>${stats(i)}</p><h3>${visible()?s.bonuses.join(' · '):''}</h3>
     ${cards}${shown.length?'<p>공개한 패</p>'+collected(shown,true):''}`}`
   $('detail').showModal()

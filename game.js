@@ -57,7 +57,7 @@ export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={
   const g={round,rev:0,turn:joining?order[1]:order[0],deck,field,hands,won:seats.map(()=>[]),go:zeros(),
     players:joining?[order[0]]:order,waiting:joining?order.slice(1):[],sales:[],balance:[...balance],refills:[...refills],
     thresholds:seats.map(()=>r.goal),phase:joining?'join':'play',choices:[],take:[],call:'',result:null,
-    rules:r,carry,cup:r.cup,shakes:zeros(),shown:seats.map(()=>[]),skips:zeros(),turns:zeros(),
+    rules:r,carry,cup:r.cup===3?0:r.cup,shakes:zeros(),shown:seats.map(()=>[]),skips:zeros(),turns:zeros(),
     ppuk:{},steal:0,lastGo:-1,opening:[...balance]}
   if(!joining) begin(g)
   return g
@@ -82,9 +82,8 @@ export function funds(g,i){
   return {points,change:points*pointValue,total,balance:before+added*startMoney,refills:previous+added,added}
 }
 export function sale(cards,r,forced=false){
-  const eligible=!forced || r.forced
   const light=cards.some(c=>kind(c)==='광')
-  const sold=eligible?cards.filter(c=>kind(c)==='광' ||
+  const sold=forced?cards.filter(c=>kind(c)==='광' ||
     ((kind(c)==='쌍'||(c===32&&r.cup===1)) && r.doublePrice && (r.alone||light))):[]
   const price=sold.reduce((n,c)=>n+(kind(c)==='광'?r.lightPrice:r.doublePrice),0)
   return {sold,price,forced,shown:r.reveal?[...cards]:sold}
@@ -109,6 +108,7 @@ function pay(g,from,to,amount){
 }
 function begin(g){
   for(const {i,price} of g.sales){
+    if(!price) continue
     for(const p of g.players.slice(g.rules.allPay?0:1)) pay(g,p,i,price)
   }
   if(!g.rules.bottom && g.sales.length) shuffle(g.deck)
@@ -196,6 +196,20 @@ function checkScore(g){
     else g.phase='decide'
   }else next(g)
 }
+function holdsCup(g){
+  return g.rules.cup===3 && g.cup===0 && g.won[g.turn].includes(32)
+}
+export function canLowerCup(g){
+  return (g.phase==='play' || g.phase==='decide') && !g.shaking && holdsCup(g)
+}
+function cupChoiceNeeded(g){
+  const t=g.turn
+  if(g.cup===2) return g.won[t].includes(32)
+  if(!holdsCup(g)) return false
+  // Offer a last chance before automatic settlement or passing up a winning score.
+  if(!g.hands[t].length && !g.skips[t]) return true
+  return score(g.won[t],g).base<g.thresholds[t] && score(g.won[t],{...g,cup:1}).base>=g.thresholds[t]
+}
 function collect(g) {
   const t=g.turn
   g.field=g.field.filter(c=>!g.take.includes(c))
@@ -219,7 +233,7 @@ function collect(g) {
   g.take=[]
   delete g.played
   delete g.drawn
-  if(g.cup===2 && g.won[t].includes(32)) g.phase='cup'
+  if(cupChoiceNeeded(g)) g.phase='cup'
   else checkScore(g)
 }
 
@@ -277,6 +291,14 @@ export function automatic(g){
 }
 export function act(g,player,value) {
   if(player!==g.turn) return false
+  if(value==='double' && canLowerCup(g)){
+    g.cup=1
+    g.call='국진 쌍피!'
+    // Before playing, keep the turn intact. Recheck an existing go/stop choice immediately.
+    if(g.phase==='decide') checkScore(g)
+    g.rev++
+    return true
+  }
   switch(g.phase){
     case 'join':
       if(!['in','out'].includes(value)) return false
@@ -311,6 +333,7 @@ export function act(g,player,value) {
     case 'cup':
       if(!['animal','double'].includes(value)) return false
       g.cup=Number(value==='double')
+      if(g.rules.cup===3 && g.cup===1) call(g,'국진 쌍피!')
       checkScore(g)
       break
     case 'decide':
@@ -333,9 +356,10 @@ export function bot(g) {
   const choose=arr=>arr[Math.floor(Math.random()*arr.length)]
   if(g.phase==='join'){
     if(ai===2) return choose(['in','out'])
-    const price=sale(hand,g.rules).price
-    return price && (price>=2 || ai===1 && hand.filter(c=>kind(c,g)==='피').length>=3) ? 'out':'in'
+    const weak=hand.filter(c=>kind(c,g)==='피').length>=4 && !hand.some(c=>kind(c,g)==='광')
+    return ai===1 && weak?'out':'in'
   }
+  if(canLowerCup(g) && score(g.won[i],{...g,cup:1}).base>score(g.won[i],g).base) return 'double'
   if(g.phase==='decide'){
     if(ai===2) return choose(['stop','go'])
     return ai===1 || g.go[i]>=3 || hand.length+g.skips[i]<=1?'stop':'go'
