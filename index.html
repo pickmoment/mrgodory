@@ -15,7 +15,7 @@
   <button id="mode">연습판</button>
   <div id="turnOrder" aria-label="진행 순서"></div>
   <nav>
-    <button id="focusOpen" title="집중 모드" aria-haspopup="dialog">집중</button>
+    <button id="focusOpen" title="자동 카메라 켜기" aria-pressed="false">집중</button>
     <button id="sound" title="소리 끄기" aria-label="소리 끄기"></button>
     <button id="rules" aria-label="게임 방법" title="게임 방법">?</button>
     <button class="gold" id="invite">친구와 치기</button>
@@ -28,8 +28,7 @@
 <dialog id="focusView" aria-labelledby="focusTitle">
   <form method="dialog"><h2 id="focusTitle">집중 모드</h2><button>전체 판</button></form>
   <div id="focusTabs" role="group" aria-label="크게 볼 패">
-    <button data-view="auto">자동</button>
-    <button data-view="hand">손패</button>
+    <button data-view="hand">내 손패</button>
     <button data-view="field">바닥패</button>
     <button data-view="mine">내 먹은 패</button>
     <button data-view="others">상대 먹은 패</button>
@@ -66,7 +65,7 @@
   <form method="dialog"><h2>판 설명 <button>닫기</button></h2></form>
   <label>내 기기 효과 강도<select id="intensity"><option value="2">화끈하게 · 불꽃과 진동</option><option value="1">가볍게</option><option value="0">끄기</option></select></label>
   <button id="previewFx">효과 맛보기</button>
-  <p>집중 모드에서는 지금 진행하는 동작에 맞춰 패가 크게 보입니다. 자동 화면에서 패를 눌러 내거나 고르세요. 손패, 바닥패나 먹은 패를 따로 볼 때도 시간이 흐릅니다. 자동을 누르면 진행 화면으로 돌아옵니다.</p>
+  <p>집중을 켜면 낸 패와 뒤집은 패를 중앙에 크게 보여 줍니다. 내 차례에는 전체 판을 보고 손패, 바닥패, 먹은 패 중 원하는 곳을 눌러 확대하세요. 손패를 확대한 뒤 한 장을 누르거나 전체 판에서 바로 위로 밀어 냅니다. 확대 중에도 시간이 흐릅니다. 전체 판을 누르면 확대만 닫히고, 집중을 다시 누르면 자동 카메라가 꺼집니다.</p>
   <p>패 왼쪽 위는 월, 오른쪽 위는 종류입니다. 광은 빨강, 피는 회색, 쌍피와 삼피는 청록색입니다.</p>
   <p>왼쪽 위 인원 표시에서 2명을 고르면 맞고를 칩니다. 맞고는 손패 10장, 바닥패 8장으로 시작하고 기본 7점부터 고·스톱을 선택합니다. 3~5인은 손패 7장, 바닥패 6장으로 시작해요.</p>
   <p>금색 안내에 ‘내 차례’가 뜨면 손패를 누르거나 위로 밀어 한 장을 내세요. ‘선택 필요’가 뜨면 강조된 패나 버튼을 고르세요. 바닥에 같은 달이 두 장이면 가져갈 한 장을 고릅니다.</p>

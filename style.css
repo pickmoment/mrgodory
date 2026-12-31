@@ -392,6 +392,36 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
  #invite{font-size:11px;padding:5px}
 }
 #focusOpen{color:var(--gold);padding:7px 12px;white-space:nowrap}
+#focusOpen[aria-pressed=true]{background:#ffda80;color:#35230b;box-shadow:0 0 0 2px #f8d38b40}
+.camera :is(#hand .card,#field:not(.broadcast) .card){cursor:zoom-in}
+.camera [role=button]{cursor:zoom-in}
+.camera [role=button]:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.camera:has(.broadcast) #hand{opacity:.65}
+.center:has(.broadcast){container-type:size;padding-top:0;gap:2vw}
+.center:has(.broadcast) .sales{visibility:hidden}
+.center:has(.broadcast) #stock:not(:has(button)){position:absolute;right:8%;visibility:hidden}
+.center:has(.broadcast) .manual{width:min(19cqw,35cqh,130px)}
+#field.broadcast{
+ width:100%;height:100%;flex-direction:column;flex-wrap:nowrap;gap:min(6cqh,18px);
+ background:radial-gradient(ellipse at center,#bbd97b35,transparent 72%)
+}
+.broadcast .shot{
+ --cw:min(46cqh,calc(87cqw / var(--count)),204px);
+ display:flex;justify-content:center;align-items:center;gap:1.5cqw
+}
+.center:has(.manual) .shot{--cw:min(44cqh,calc(64cqw / var(--count)),174px)}
+.broadcast .shot:empty{display:none}
+.shot .card{box-shadow:0 3px #912c1d,0 6px #43120c,0 11px 18px #00180ecc}
+.shot .featured{outline:3px solid #fff1a3;box-shadow:0 4px #8f2916,0 8px 20px #00180ecc,0 0 26px #ffda6299}
+.shot .featured::after{
+ content:"낸 패";position:absolute;left:50%;bottom:5%;translate:-50% 0;
+ background:#ffdc82;color:#382306;box-shadow:0 1px 5px #0009;border-radius:1em;
+ white-space:nowrap;font-size:clamp(9px,16cqi,16px);font-weight:800;line-height:1.5;padding:0 .5em
+}
+.broadcast[data-step="뒤집은 패"] .featured::after{content:"뒤집은 패";background:#d6f1ff;color:#0a304c}
+.shot .taking:not(.featured){outline:2px solid #fada82}
+.caption{color:var(--white);font-weight:700;font-size:clamp(13px,2.1dvh,21px);text-shadow:0 2px 3px #062419;text-align:center}
+.caption bdi{color:var(--gold)}
 #focusView{
  width:100%;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;
  padding:max(10px,env(safe-area-inset-top)) max(3vw,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(3vw,env(safe-area-inset-left));
@@ -404,8 +434,7 @@ input,select{width:100%;margin:7px 0 12px;color:var(--white);font-size:16px}
 #focusView button{margin:0;min-height:38px;padding:7px 12px}
 #focusView form button{white-space:nowrap}
 #focusTabs button,#focusPlayers button{flex:1;white-space:nowrap;min-width:0;padding-inline:2px;overflow:hidden;text-overflow:ellipsis}
-#focusTabs button:nth-last-child(2){flex:1.5}
-#focusTabs button:last-child{flex:1.8}
+#focusTabs button:last-child{flex:1.35}
 #focusView [aria-pressed=true]{color:#30200d;background:#ffda80;border-color:#fff1cb}
 #focusPlayers:empty,#focusNote:empty,#focusStatus b:empty,#focusActions:empty{display:none}
 #focusCards{

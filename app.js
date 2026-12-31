@@ -8,6 +8,8 @@ import {effects,celebrate,turnChime} from './effects.js'
 const $=id=>document.getElementById(id)
 const table=$('table')
 const pageTitle=document.title
+let camera=localStorage.getItem('godory.camera')==='1'
+const motion=()=>$('intensity').value!=='0' && !matchMedia('(prefers-reduced-motion: reduce)').matches
 let game,state,seat=0,link=null,seats=1,playing=false,connected=false,timer
 let substitutes=[],roomConfig={...preferences},manualOrder=[],bubbleTimer,lastOrder=''
 const visible=()=>state.rules.display===0||state.result
@@ -144,7 +146,7 @@ function player(i){
     <div class="loot">${state.rules.display===2&&!state.result?'':collected(state.won[i])}</div>
   </div>`
 }
-function instruction(){
+function instruction(overview=false){
   if(!interactive() || state.result || automatic(state)) return ''
   switch(state.phase){
     case 'join': return '이번 판 칠까요?'
@@ -155,6 +157,7 @@ function instruction(){
     case 'flip': return '더미를 눌러 뒤집으세요'
     case 'collect': return '패를 아래로 쓸어 담으세요'
     case 'play':
+      if(overview && camera && state.hand.length) return '손패를 눌러 크게 보세요'
       if(state.shaking) return Number(state.shaking)+'월 패 한 장을 내세요'
       if(!state.hand.length) return '더미만 뒤집으세요'
       return '손패 한 장을 내세요'
@@ -184,13 +187,53 @@ function field(){
       picking && choices.includes(c)?'data-play="'+c+'"':'')).join('')}</div>`
   }).join('')
 }
-function render(animate=true){
+// The close-up uses only cards already visible on the table.
+function broadcast(){
+  if(!camera || !showTurn()) return null
+  const {phase,choices,played,drawn,field,take,turn}=state
+  const current=drawn??played
+  let cards,caption
+  if(choices.length && !interactive()){
+    cards=[current,...choices]
+    caption='바닥패 선택 중'
+  }else if(phase==='flip'){
+    cards=take.length?take:played===undefined?[]:[played]
+    caption=played===undefined?(take.length?'폭탄':'더미 뒤집기'):label(played,state)
+  }else if(phase==='collect'){
+    // A miss or a ppuk still needs to show the card just turned over.
+    cards=take.includes(drawn)?take:[...take,...matches(field,drawn)]
+    caption=label(drawn,state)
+  }else if(phase==='cup' && turn!==seat && state.rules.display!==2){
+    cards=[32]
+    caption='국진 선택 중'
+  }else return null
+  return {cards,current,caption}
+}
+function closeUp({cards,current,caption}){
+  const row=cards.map(c=>card(c,(state.take.includes(c)?'taking ':'')+(c===current?'featured':''))).join('')
+  const deck=!cards.length && !(interactive() && state.rules.flip)?`<span class="card">${back}</span>`:''
+  const step=state.drawn===undefined?'낸 패':'뒤집은 패'
+  return `<div id="field" class="broadcast" data-step="${step}" style="--count:${Math.max(1,cards.length)}">
+    <div class="shot">${row||deck}</div>
+    <div class="caption"><bdi>${htmlName(state.turn)}</bdi> · ${caption}</div>
+  </div>`
+}
+function render(animate=true,leaveZoom=false){
   if(drag) clearDrag()
+  const wasLive=!!table.querySelector('.broadcast')
+  const liveShot=broadcast()
+  table.classList.toggle('camera',camera)
+  $('focusOpen').setAttribute('aria-pressed',String(camera))
+  $('focusOpen').title=camera?'자동 카메라 끄기':'자동 카메라 켜기'
   const old=new Map([...table.querySelectorAll('[data-id]')].map(el=>[+el.dataset.id,el.getBoundingClientRect()]))
+  if(leaveZoom){
+    for(const el of focusCards.querySelectorAll('button[data-id]')) old.set(+el.dataset.id,el.getBoundingClientRect())
+    $('focusView').close()
+  }
   const origin=table.querySelector('#p'+state.turn+' .hidden-hand')?.getBoundingClientRect()
   const {hand,choices,phase,round,field:floor,drawn,result}=state
   const canPlay=interactive() && phase==='play'
-  const guide=instruction()
+  const guide=instruction(true)
   const decision=guide && ['join','pick','pickDraw','cup','decide'].includes(phase)
   const badge=decision?'선택 필요':'내 차례'
   const groups=new Set(floor.map(month)).size+(guide && choices.length?1:0)
@@ -237,7 +280,7 @@ function render(animate=true){
         <div class="unturned">${Array.from({length:6},(_,i)=>`<span class="card" style="rotate:${[-9,5,-3,7,-6,3][i]}deg">${back}</span>`).join('')}</div>
         <div class="roster">${roster}</div><p>자동으로 빠진 사람만 광팔이를 합니다.<br>${saleText(r)}</p></div>`:`
       <div class="sales">${sales}${state.carry>1?'<b>×'+state.carry+'</b>':''}${chatAllowed()?'<button id="chat">한마디</button>':''}</div>
-      <div id="field" class="${groups>8?'dense':groups>6?'busy':''}">${field()}</div>
+      ${liveShot?closeUp(liveShot):`<div id="field" class="${groups>8?'dense':groups>6?'busy':''}">${field()}</div>`}
       <div id="stock">${manualFlip?'<button class="card deck manual" aria-label="더미 뒤집기" data-play="flip">'+back+'</button>':'<div class="card deck">'+(state.left?back:'')+'</div>'}<b>${state.left}장</b></div>`}
     </section>
     <div class="prompt ${tools?'special':''} ${guide?'action':''} ${decision?'decision':''}">
@@ -254,6 +297,15 @@ function render(animate=true){
     ${player(bottom)}
     <section id="hand" class="${canPlay?'ready':''}">${out||(!sitting&&!joining)?`<button data-detail="${seat}">${out?'파산으로 관전 중':'이번 판은 관전 중'}${visible()?' · 내 누적 '+signed(state.balance[seat])+'점':''}${myBalance()}</button>`:arranged.map(c=>card(c,(hint(c)||state.shaking===month(c)&&canPlay)?'match':'',canUse(c)?'data-play="'+c+'"':'')).join('')}</section>`
   table.classList.toggle('manualCollect',!!manualCollect)
+  if(camera && !result){
+    for(const area of table.querySelectorAll('#hand,#field:not(.broadcast),.loot')){
+      if(!area.querySelector('.card') || area.querySelector('button')) continue
+      area.tabIndex=0
+      area.setAttribute('role','button')
+      const name=area.id==='field'?'바닥패':area.id==='hand'?'내 손패':displayName(+area.closest('.player').querySelector('.profile').dataset.detail)+' 먹은 패'
+      area.setAttribute('aria-label',name+' 크게 보기')
+    }
+  }
   if($('focusView').open) renderFocus()
   const announcement=guide?badge+' · '+guide:showTurn()?$('turnOrder').textContent:table.querySelector('.notice').textContent
   const live=$('turnNotice')
@@ -267,19 +319,23 @@ function render(animate=true){
     }
   }
   refreshClock()
-  if(!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if(!animate || matchMedia('(prefers-reduced-motion: reduce)').matches || camera && $('intensity').value==='0') return
+  if(wasLive && !liveShot){
+    table.querySelector('#field')?.animate([{scale:'1.18',opacity:.35},{scale:'1',opacity:1}],{duration:300,easing:'ease-out'})
+  }
   const deck=table.querySelector('.deck')?.getBoundingClientRect()
   if(!deck) return
   for(const el of table.querySelectorAll('[data-id]')){
     const id=+el.dataset.id
+    if(wasLive && !old.has(id) && id!==drawn && el.closest('#field')) continue
     const before=old.get(id) || (id===drawn?deck:origin||deck)
     const after=el.getBoundingClientRect()
     if(before.width===0 || after.width===0) continue
     const dx=before.x-after.x+(before.width-after.width)/2,dy=before.y-after.y+(before.height-after.height)/2
-    if(Math.abs(dx)+Math.abs(dy)<2) continue
+    if(Math.abs(dx)+Math.abs(dy)<2 && Math.abs(before.width-after.width)<2) continue
     const flip=!old.has(id) && id===drawn
     el.animate([{transform:`translate(${dx}px,${dy}px) rotate(${dx>0?10:-9}deg) rotateY(${flip?95:0}deg) scale(${before.width/after.width})`,zIndex:30},
-       {transform:'none',zIndex:30}],{duration:flip?325:235,easing:'cubic-bezier(.24,.72,.45,1)'})
+       {transform:'none',zIndex:30}],{duration:flip?325:camera?305:235,easing:'cubic-bezier(.24,.72,.45,1)'})
   }
 }
 function refreshClock(){
@@ -308,12 +364,15 @@ function update(next){
     manualOrder=[...state.hand]
     $('history').replaceChildren()
     $('talk').close()
-    focusView='auto'
+    $('focusView').close()
     $('detail').close()
     $('bubble').hidden=true
   }
-  if(instruction() && (previous?.turn!==seat || previous?.phase!==state.phase)) focusView='auto'
-  render(!dealt)
+  const changed=dealt || previous.rev!==state.rev
+  // Keep an inspection open during other players' moves, until the next local action.
+  const leaveZoom=changed && $('focusView').open && (previous?.turn===seat || interactive() || state.result)
+  render(!dealt,leaveZoom)
+  if(changed) focusDecision()
   effects(state,previous,seat,displayName,muted?null:audio,dealt)
   if(dealt){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -352,7 +411,7 @@ function play(value){
   if(playing && !link.hosting) link.play(state,value)
   else move(seat,value)
 }
-let focusView='auto',focusPlayer
+let focusView='hand',focusPlayer
 const focusCards=$('focusCards')
 function fitCards(){
   const n=focusCards.childElementCount
@@ -370,28 +429,16 @@ function fitCards(){
   focusCards.style.setProperty('--cw',Math.max(62,Math.floor(width))+'px')
 }
 new ResizeObserver(fitCards).observe(focusCards)
-function actionView(){
-  const {phase,turn,choices,take,result}=state
-  if(result) return 'won'
-  if(phase==='join' || (phase==='play' && turn===seat)) return 'hand'
-  if(choices.length) return 'pick'
-  if(phase==='flip' && interactive() && !automatic(state)) return 'flip'
-  if(phase==='collect' && take.length) return 'take'
-  if(phase==='cup') return 'cup'
-  if(phase==='decide') return 'won'
-  return 'field'
-}
 function renderFocus(){
-  const {field,hand,players,won,phase,rules,result,turn}=state
-  const follow=focusView==='auto'
-  const view=follow?actionView():focusView
+  const {field,hand,players,won,phase,rules,result,choices}=state
+  const view=focusView==='field' && interactive() && choices.length?'pick':focusView
   const guide=instruction()
   for(const button of $('focusTabs').children)
     button.setAttribute('aria-pressed',button.dataset.view===focusView)
   const others=players.filter(i=>i!==seat)
   if(!others.includes(focusPlayer)) focusPlayer=others[0]
   const opponent=view==='others'
-  const i=opponent?focusPlayer:follow?(result?.winner>=0?result.winner:turn):seat
+  const i=opponent?focusPlayer:seat
   const choosing=opponent && phase!=='join'
   $('focusPlayers').innerHTML=choosing?others.map(p=>
     `<button data-player="${p}" aria-pressed="${p===i}"><bdi>${htmlName(p)}</bdi></button>`).join(''):''
@@ -404,8 +451,6 @@ function renderFocus(){
     empty=phase==='join'?'참가자가 정해지면 바닥패가 공개됩니다.':'바닥에 패가 없어요.'
   }else if(view==='pick'){
     cards=state.choices
-  }else if(view==='take'){
-    cards=state.take
   }else if(view==='cup'){
     cards=[32]
   }else if(phase==='join'){
@@ -417,51 +462,72 @@ function renderFocus(){
   }else{
     cards=['광','열','띠','피'].flatMap(t=>won[i].filter(c=>group(c,state)===t))
   }
-  const titles={hand:'내 손패',field:'바닥패',pick:'바닥패 선택',take:'가져가는 패',cup:'국진 선택',flip:'더미 뒤집기'}
+  const titles={hand:'내 손패',field:'바닥패',pick:'바닥패 선택',cup:'국진 선택'}
   $('focusTitle').textContent=titles[view]||((i===seat?'내':displayName(i))+' 먹은 패')
-  if(view==='flip'){
-    focusCards.innerHTML='<button class="card" data-play="flip" aria-label="더미 뒤집기">'+back+'</button>'
-  }else if(cards.length){
+  if(cards.length){
     focusCards.innerHTML=cards.map(c=>{
       // Reuse the board's legal moves, including shaking and manual sorting.
-      const source=follow && (view==='pick'||view==='hand')?
+      const source=(view==='pick'||view==='hand')?
         table.querySelector((view==='pick'?'#field':'#hand')+' [data-id="'+c+'"]'):null
       const canPlay=source?.hasAttribute('data-play')
-      const lit=source?.classList.contains('match') || follow && view==='field' && (state.played===c || state.drawn===c)
-      return card(c,lit?'lit':canPlay||!source||!guide?'':'inactive',canPlay?'data-play="'+c+'"':'')
+      const lit=source?.classList.contains('match')
+      return card(c,lit?'lit':source && phase==='play' && guide && !canPlay?'inactive':'',canPlay?'data-play="'+c+'"':'')
     }).join('')
   }else focusCards.textContent=empty
-  const loot=view==='mine'||opponent||view==='won'
-  $('focusNote').innerHTML=view==='flip'?state.left+'장 남음':cards.length?cards.length+'장'+(loot?' '+stats(i):''):''
+  const loot=view==='mine'||opponent
+  const points=loot && visible()?score(won[i],state):null
+  $('focusNote').innerHTML=points?`<strong>${points.base}점</strong> ${points.bonuses.join(' · ')} ${stats(i)}`:cards.length?cards.length+'장':''
   const status=$('focusStatus')
   status.classList.toggle('required',!!guide)
   const info=table.querySelector('.notice').firstChild.textContent
-  const action=phase==='collect'?'걷기를 누르세요':guide
-  status.querySelector('span').textContent=guide?'내 차례 · '+action:info
+  status.querySelector('span').textContent=guide?'내 차례 · '+guide:info
   const actions=$('focusActions')
   actions.replaceChildren()
-  if(follow){
+  if(guide && (phase!=='play' || view==='hand')){
     for(const button of table.querySelectorAll('.actions button')){
       const copy=button.cloneNode(true)
       copy.removeAttribute('id')
       copy.onclick=()=>button.click()
       actions.append(copy)
     }
-  }else{
-    actions.innerHTML='<button id="focusBack">자동 진행 화면으로</button>'
-    $('focusBack').onclick=()=>selectFocus('auto')
+  }
+  if(guide && phase==='play' && view!=='hand'){
+    actions.innerHTML='<button id="focusBack">손패 보기</button>'
+    $('focusBack').onclick=()=>selectFocus('hand')
+  }else if(guide && choices.length && view!=='pick'){
+    actions.innerHTML='<button id="focusBack">바닥패 선택</button>'
+    $('focusBack').onclick=()=>selectFocus('field')
   }
   fitCards()
 }
 $('focusOpen').onclick=()=>{
-  focusView='auto'
-  $('focusView').showModal()
-  renderFocus()
+  camera=!camera
+  localStorage.setItem('godory.camera',camera?'1':'0')
+  render(false)
+  focusDecision()
+}
+function focusDecision(){
+  if(!camera || !interactive() || state.result || document.querySelector('dialog[open]')) return
+  if(state.choices.length) openFocus('field')
+  else if(state.phase==='cup') openFocus('cup')
+  else if(state.phase==='decide') openFocus('mine',table.querySelector('.mine .loot'))
+  else if(state.shaking) openFocus('hand')
+}
+function openFocus(view,source){
+  if(!$('focusView').open) $('focusView').showModal()
+  selectFocus(view)
   refreshClock()
+  if(!motion()) return
+  const area=source||table.querySelector(view==='hand'?'#hand':'#field')
+  const box=area?.getBoundingClientRect()
+  const x=box?box.left+box.width/2-innerWidth/2:0
+  const y=box?box.top+box.height/2-innerHeight/2:0
+  focusCards.animate([{transform:`translate(${x}px,${y}px) scale(.35)`,opacity:.4},{transform:'none',opacity:1}],
+    {duration:270,easing:'cubic-bezier(.24,.72,.45,1)'})
 }
 focusCards.onclick=e=>{
   const button=e.target.closest('button[data-play]')
-  if(button) play(button.dataset.play==='flip'?'flip':+button.dataset.play)
+  if(button) play(+button.dataset.play)
 }
 function selectFocus(view){
   focusView=view
@@ -572,6 +638,17 @@ function previewCard(el){
 }
 table.onclick=e=>{
   if(previewed && e.detail) return
+  if(camera && !state.result){
+    const hand=e.target.closest('#hand')
+    if(hand && hand.querySelector('.card')) return openFocus('hand',hand)
+    const floor=e.target.closest('#field:not(.broadcast)')
+    if(floor && !state.choices.length) return openFocus('field',floor)
+    const pile=e.target.closest('.loot')
+    if(pile && pile.childElementCount){
+      focusPlayer=+pile.closest('.player').querySelector('.profile').dataset.detail
+      return openFocus(focusPlayer===seat?'mine':'others',pile)
+    }
+  }
   const loot=e.target.closest('.loot .card')
   if(loot) return details(+loot.closest('.player').querySelector('.profile').dataset.detail)
   const target=e.target.closest('button')
@@ -581,6 +658,12 @@ table.onclick=e=>{
   if(target.id==='chat' && chatAllowed()) $('talk').showModal()
   if(target.dataset.play) play(isNaN(target.dataset.play)?target.dataset.play:+target.dataset.play)
   if(target.dataset.detail) details(+target.dataset.detail)
+}
+table.onkeydown=e=>{
+  if(e.target.matches('[role="button"]') && (e.key==='Enter'||e.key===' ')){
+    e.preventDefault()
+    e.target.click()
+  }
 }
 table.oncontextmenu=e=>{
   if(e.target.closest(previewCards)) e.preventDefault()
