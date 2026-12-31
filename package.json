@@ -1,0 +1,17 @@
+{
+  "name": "mrgodory",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "dev": "esbuild --servedir=. --serve=127.0.0.1:51938",
+    "build": "node scripts/build.mjs",
+    "preview": "esbuild --servedir=dist --serve=127.0.0.1:51939",
+    "test": "node --test --test-isolation=none \"tests/*.test.mjs\"",
+    "test:relay": "node tests/relay.mjs",
+    "check": "npm test && npm run build && node --test --test-isolation=none tests/build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

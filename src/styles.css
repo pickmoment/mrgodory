@@ -1,0 +1,6 @@
+@import "./classic/style.css";
+@import "./arcade/style.css";
+@import "./games/thief/style.css";
+@import "./games/seasons/style.css";
+@import "./games/moon/style.css";
+@import "./games/dungeon/style.css";
