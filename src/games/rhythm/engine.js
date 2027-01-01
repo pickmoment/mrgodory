@@ -6,10 +6,15 @@ const feverDuration=5
 const godoriPoints=500
 const epsilon=1e-9
 
-export function createRun(chart,previousRun=null){
+export const lifeLimit=go=>5-go
+
+export function createRun(chart,previousRun=null,survival=previousRun?previousRun.life!==null:!chart.custom){
   const previousScore=previousRun?.score??0
+  const go=previousRun?previousRun.go+1:0
+  const maxLife=survival?lifeLimit(go):null
   const lanes=chart.lanes===4?4:2
   return {
+    go,maxLife,life:maxLife,
     chart,notes:chart.notes.map(note=>({...note,status:'pending'})),cursor:0,
     previousScore,score:previousScore,combo:0,maxCombo:0,hits:0,misses:0,
     perfect:0,great:0,good:0,feverUntil:0,multiplier:1,shield:0,cards:[],sets:[],
@@ -37,10 +42,18 @@ function miss(run,events,note,lane,time){
     note.status='miss'
     run.misses++
   }
-  const protectedCombo=run.shield>0 && run.combo>0
+  // A stray press breaks the combo. Charge only the actual missed card.
+  const protectedCombo=run.shield>0 && (run.life===null?run.combo>0:!!note)
   if(protectedCombo) run.shield--
-  else run.combo=0
+  else{
+    run.combo=0
+    if(note && run.life!==null) run.life--
+  }
   events.push({...event('miss','헛손질!',note,lane,time),protectedCombo})
+}
+
+function recover(run,amount){
+  if(run.life!==null) run.life=Math.min(run.maxLife,run.life+amount)
 }
 
 // Preview and settlement must agree even when an earlier card was missed.
@@ -68,8 +81,11 @@ function collect(run,events,note,lane,time){
   if(!bonus?.set) return
   const {set,label,points=0}=bonus
   if(set==='삼광') run.shield=1
-  else if(set==='오광') run.lightUntil=time+feverDuration
-  else if(set!=='고도리') run.ribbonUntil=time+feverDuration
+  else if(set==='오광'){
+    run.lightUntil=time+feverDuration
+    recover(run,run.maxLife)
+  }else if(set==='고도리') recover(run,2)
+  else run.ribbonUntil=time+feverDuration
   run.sets.push(set)
   run.score+=points
   events.push({...event('bonus',label,note,lane,time),set,points})
@@ -83,6 +99,7 @@ function hit(run,events,note,lane,time,offset){
   run[grade]++
   run.hits++
   run.combo++
+  if(run.combo%5===0) recover(run,1)
   run.maxCombo=Math.max(run.maxCombo,run.combo)
   run.score+=points
   events.push({...event('hit',label,note,lane,time),grade,points})
@@ -102,7 +119,7 @@ function deadline(note){
 
 const active=note=>note.status==='holding' || note.status==='partial'
 const unresolved=note=>note.status==='pending' || active(note)
-const canAdvance=(run,time)=>!run.result && Number.isFinite(time) && time>=run.time
+const canAdvance=(run,time)=>!run.result && run.life!==0 && Number.isFinite(time) && time>=run.time
 const validInput=(run,lane,time)=>Number.isInteger(lane) && lane>=0 && lane<run.pressed.length && canAdvance(run,time)
 
 export function advance(run,time){
@@ -125,6 +142,7 @@ export function advance(run,time){
   for(const {note,end} of due){
     if(note.status==='holding') hit(run,events,note,note.lane,end,note.offset)
     else miss(run,events,note,note.pressLane??note.lane,end)
+    if(run.life===0) break
   }
   updateFever(run,time)
   return events
@@ -133,7 +151,7 @@ export function advance(run,time){
 export function press(run,lane,time){
   if(!validInput(run,lane,time)) return []
   const events=advance(run,time)
-  if(run.pressed[lane]) return events
+  if(run.life===0||run.pressed[lane]) return events
   run.pressed[lane]=true
 
   // Each press can claim at most one start. Overlapping timing windows use the closest beat.
@@ -182,7 +200,7 @@ function activeInLane(run,lane){
 export function release(run,lane,time){
   if(!validInput(run,lane,time)) return []
   const events=advance(run,time)
-  if(!run.pressed[lane]) return events
+  if(run.life===0||!run.pressed[lane]) return events
   run.pressed[lane]=false
   const note=activeInLane(run,lane)
   if(!note) return events
@@ -197,19 +215,23 @@ export function release(run,lane,time){
 export function swipe(run,lane,time){
   if(!validInput(run,lane,time)) return []
   const events=advance(run,time)
-  if(!run.pressed[lane]) return events
+  if(run.life===0||!run.pressed[lane]) return events
   const note=activeInLane(run,lane)
   if(note?.kind==='swipe') hit(run,events,note,lane,time,note.offset)
   return events
 }
 
-export function finalize(run,go){
+export function finalize(run,go=run.go){
   if(run.result) return run.result
   for(const note of run.notes){
+    if(run.life===0) break
     if(unresolved(note)) miss(run,[],note,note.lane,run.time)
   }
-  const success=go===0 || (run.notes.length>0 && run.hits*5>=run.notes.length*4)
-  if(go!==0) run.score=success?run.score*2:Math.floor(run.previousScore*.8)
+  const success=run.life!==0 && run.notes.length>0 && run.hits*5>=run.notes.length*4
+  if(go!==0){
+    const failedScore=go===3 && run.life===0?0:Math.floor(run.previousScore/2)
+    run.score=success?run.score*2:failedScore
+  }
   run.result={score:run.score,success}
   return run.result
 }

@@ -3,9 +3,10 @@ import {songs,makeChart,createMusic} from './music.js'
 import {createRun,finalize} from './engine.js'
 import {perform} from './performance.js'
 import {storageKey,loadProgress,today,daily,saveResult} from './progress.js'
-import {menu,help,result} from './view.js'
+import {menu,updateSelection,help,result} from './view.js'
 import {mountEditor} from './editor.js'
-import {makePlayer,playStroke} from './instruments.js'
+import {libraryKey,readLibrary,sheetChart} from './sheet.js'
+import {makePlayer,playStroke,warmSamples} from './instruments.js'
 
 const offsetKey='godory.rhythm.offset'
 export function mountRhythm(host,{exit,finish,invite}){
@@ -18,6 +19,16 @@ export function mountRhythm(host,{exit,finish,invite}){
   let offset=Math.max(-250,Math.min(250,Number(localStorage.getItem(offsetKey))||0))
   let chart,preview,previewTimer,dispose,run,go,won,fullCombo,banked,record,editor
   let freeSong=song,chosenLevel=difficulty
+  let sheets=[],saved=-1,libraryDirty=true
+  const selectedSheet=()=>mode===0?sheets[saved]:null
+  let cancelWarmup
+  function prepareSound(){
+    if(!document.hidden) cancelWarmup??=warmSamples(currentAudio())
+  }
+  function stopWarmup(){
+    cancelWarmup?.()
+    cancelWarmup=null
+  }
 
   function stopPreview(){
     preview?.stop()
@@ -41,13 +52,24 @@ export function mountRhythm(host,{exit,finish,invite}){
     }
     draw(true)
   }
-  function draw(reveal=false){
+  function draw(reveal=false,button=null){
     stopPreview()
+    prepareSound()
     run=null
-    chart=makeChart(song,difficulty,0,lanes)
+    if(mode===0&&libraryDirty){
+      try{sheets=readLibrary()}catch{sheets=[]}
+      libraryDirty=false
+      if(!sheets[saved]) saved=-1
+      button=null
+    }
+    const sheet=selectedSheet()
+    if(mode===0) song=sheet?songs[sheet.month-1]:freeSong
+    chart=sheet?sheetChart(sheet):makeChart(song,difficulty,0,lanes)
+    const props={mode,song,difficulty,date,invite,state,chart,sheets,saved,audioOn:soundEnabled()}
+    if(button) return updateSelection(root,button,props)
     const top=root.querySelector('.rhList')?.scrollTop||0
     const focused=document.activeElement?.dataset
-    root.innerHTML=menu({mode,song,difficulty,date,invite,state,chart,audioOn:soundEnabled()})
+    root.innerHTML=menu(props)
     const list=root.querySelector('.rhList')
     if(list){
       if(reveal){
@@ -55,7 +77,7 @@ export function mountRhythm(host,{exit,finish,invite}){
         list.scrollTop=row.offsetTop-(list.clientHeight-row.offsetHeight)/2
       }else list.scrollTop=top
     }
-    for(const key of ['tab','track','level','lanes']){
+    for(const key of ['tab','track','level','lanes','sheet']){
       if(focused?.[key]) root.querySelector(`[data-${key}="${focused[key]}"]`)?.focus({preventScroll:true})
     }
   }
@@ -70,24 +92,29 @@ export function mountRhythm(host,{exit,finish,invite}){
   }
   function play(n=0){
     stopPreview()
+    stopWarmup()
     if(!n){
       if(mode===2&&date!==today()) return select(2)
       record=banked=false
     }
     go=n
-    chart=makeChart(song,difficulty,go,lanes)
-    run=createRun(chart,go?run:null)
-    dispose=perform(root,song,run,{go,difficulty,offset,
+    const sheet=selectedSheet()
+    if(!sheet) chart=makeChart(song,difficulty,go,lanes)
+    run=createRun(chart,go?run:null,mode!==0||state.survival)
+    dispose=perform(root,song,run,{go,difficulty:sheet?1:difficulty,offset,
       quit:()=>{dispose=null;draw(true)},retry:()=>play(),complete})
   }
   function complete(){
     dispose=null
-    const {success}=finalize(run,go)
+    const {success}=finalize(run)
     if(!go){
-      won=run.hits*5>=run.notes.length*4
+      won=success
       fullCombo=run.maxCombo===run.notes.length
     }
-    if(!won||!success||go===3) bank()
+    if(run.chart.custom){
+      banked=true
+      showResult()
+    }else if(!won||!success||go===3) bank()
     else showResult()
   }
   function bank(){
@@ -150,6 +177,7 @@ export function mountRhythm(host,{exit,finish,invite}){
       player?.stop()
       for(const button of buttons) clearTimeout(button.flashTimer)
       box.remove()
+      if(libraryDirty&&mode===0&&root.isConnected) draw(true)
     }
     box.showModal()
   }
@@ -160,29 +188,48 @@ export function mountRhythm(host,{exit,finish,invite}){
     const d=button.dataset
     if(d.act==='editor'){
       stopPreview()
-      editor=mountEditor(root,{song,lanes,difficulty,offset,exit:()=>{
+      stopWarmup()
+      const sheet=selectedSheet()
+      editor=mountEditor(root,{song,lanes,difficulty,offset,sheet,saved:sheet?saved:-1,exit:index=>{
         editor()
         editor=null
-        draw(true)
+        libraryDirty=true
+        if(mode===0) saved=index
+        select(mode)
       }})
       return
     }
-    if(d.tab) return select(+d.tab)
+    if(d.tab){
+      if(+d.tab!==mode) select(+d.tab)
+      return
+    }
+    if(d.sheet!=null && mode===0){
+      saved=+d.sheet
+      return draw(false,button)
+    }
     if(d.lanes&&mode!==2){
       state.lanes=lanes=+d.lanes
       localStorage.setItem(storageKey,JSON.stringify(state))
-      return draw()
+      return draw(false,button)
     }
     if(d.track){
       song=songs[d.track-1]
       if(!mode) freeSong=song
-      return draw()
+      return draw(false,button)
     }
     if(d.level){
       chosenLevel=difficulty=+d.level
-      return draw()
+      return draw(false,button)
     }
     switch(d.act){
+      case 'originals':
+        if(saved<0) return
+        saved=-1
+        return draw(true)
+      case 'sheets':
+        if(saved>=0) return
+        saved=Math.max(0,sheets.findIndex(item=>item.notes.length))
+        return select(0)
       case 'home':return exit()
       case 'help':return guide()
       case 'close':return button.closest('dialog').close()
@@ -191,7 +238,21 @@ export function mountRhythm(host,{exit,finish,invite}){
         input.value=0
         return input.oninput()
       }
-      case 'sound':toggleSound();return draw()
+      case 'sound':
+        stopPreview()
+        toggleSound()
+        if(soundEnabled()) prepareSound()
+        else stopWarmup()
+        button.textContent='소리 '+(soundEnabled()?'켜짐':'꺼짐')
+        return
+      case 'survival':
+        if(mode!==0) return
+        state.survival=!state.survival
+        localStorage.setItem(storageKey,JSON.stringify(state))
+        stopPreview()
+        button.setAttribute('aria-pressed',state.survival)
+        button.textContent='생존 '+(state.survival?'켜짐':'꺼짐')
+        return
       case 'preview':return listen()
       case 'start':
       case 'retry':return play()
@@ -203,15 +264,28 @@ export function mountRhythm(host,{exit,finish,invite}){
     }
   }
   function onVisibility(){
-    if(document.hidden) stopPreview()
-    else if(!editor&&!run&&mode===2&&today()!==date) select(2)
+    if(document.hidden){
+      stopPreview()
+      stopWarmup()
+    }else if(!editor&&!run){
+      prepareSound()
+      if(mode===2&&today()!==date) select(2)
+    }
   }
+  function onStorage(event){
+    if(event.key!==libraryKey&&event.key!==null) return
+    libraryDirty=true
+    if(mode===0&&!editor&&!run&&!root.querySelector('dialog')) draw(true)
+  }
+  window.addEventListener('storage',onStorage)
   document.addEventListener('visibilitychange',onVisibility)
   select(mode)
   return ()=>{
     stopPreview()
+    stopWarmup()
     editor?.()
     dispose?.()
+    window.removeEventListener('storage',onStorage)
     document.removeEventListener('visibilitychange',onVisibility)
     root.remove()
   }

@@ -29,6 +29,12 @@
 .rhOptions{padding:4% 6% 6%;gap:15px}
 .rhBest{font-size:14px}
 .rhBest strong{margin-right:auto;font-size:18px;color:#ffd389}
+.rhBest button[aria-pressed=true]{background:#793546;color:#ffe8af;border-color:#f7b57a}
+.rhBest span{color:#ffbc99}
+.rhBest{flex-wrap:wrap}
+.rhCustom{background:#171932;border-radius:10px;padding:12px 0;text-align:center;color:#ffdf99;font-weight:bold;font-size:14px}
+.rhCover h3,.rhResult small{overflow-wrap:anywhere}
+.rhCover h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rhLevels button[aria-pressed=true]{background:#45426b;color:#ffe8af;border-color:#f4cf8d;opacity:1}
 .rhLanes{grid-template-columns:1fr 1fr}
 .rhLanes button{font-size:14px;padding-block:7px}
@@ -36,8 +42,15 @@
 .rhPlay{font-size:19px;padding:13px;border-radius:12px}
 .rhTracks>div:first-child{padding:16px 22px;color:var(--gold);font-weight:bold;font-size:15px}
 .rhTracks>div:first-child span{font-size:13px;color:#ded7ec}
+.rhTracks>div.rhSources{padding:10px 12px}
+.rhSources button{flex:1;padding:7px;font-size:14px;color:#cac8e4}
+.rhSources button[aria-pressed=true]{background:#45426b;color:#ffe8af;border-color:#f4cf8d}
+.rhTracks,.rhSelection,.rhList button strong{min-width:0}
+.rhList button strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rhList{overflow:auto;position:relative;flex:1;scrollbar-width:thin;scrollbar-color:#98746c transparent;padding:1px 12px 10px}
-.rhList button{display:grid;align-items:center;width:100%;grid-template-columns:30px 38px 1fr auto;text-align:left;padding:9px 11px;gap:10px;margin-bottom:5px}
+.rhList button{--cardWidth:30px;display:grid;align-items:center;width:100%;grid-template-columns:var(--cardWidth) 38px 1fr auto;text-align:left;padding:9px 11px;gap:10px;margin-bottom:5px}
+/* Reserve the card's aspect ratio so offscreen rows keep their scroll positions. */
+.rhList [data-sheet]{content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--cardWidth) * 198 / 126)}
 .rhList svg,.rhDaily svg{border-radius:4px;box-shadow:0 2px 5px #0009}
 .rhList button span,.rhList button small{font-size:13px;font-weight:500;color:#c2c1d3}
 .rhList button[aria-pressed=true]{background:#503343;border-color:#efb26c;color:#ffe6a7}
@@ -64,6 +77,16 @@
 .rhResult{width:100%;margin:auto}
 .rhResult section{width:min(100%,460px);margin:auto;text-align:center;padding:clamp(19px,4vh,36px) 5%;padding-inline:min(5vw,32px)}
 .rhResult h2{font-size:clamp(32px,5.5vh,46px);margin-top:8px}
+.rhDead section{position:relative;border-color:#fc775f;background:linear-gradient(155deg,#642436,#261f3a 56%,#151a30)}
+.rhDead h2,.rhDecision b{color:#ff9683}
+.rhScatter{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.rhScatter i{position:absolute;top:12%;left:45%;width:10%;animation:rhDrop .8s ease-in both}
+.rhScatter svg{display:block;width:100%;border-radius:4px;box-shadow:0 4px 9px #0a021d88}
+@keyframes rhDrop{
+  0%{transform:rotate(0);opacity:0}
+  24%{transform:translate(calc(var(--dir)*105%),-50%) rotate(calc(var(--dir)*36deg));opacity:1}
+  100%{transform:translate(calc(var(--dir)*225%),600%) rotate(calc(var(--dir)*162deg + 55deg));opacity:0}
+}
 .rhTotal{color:#ffda82;font:bold clamp(42px,7vh,62px) Georgia,serif;letter-spacing:-.04em;margin:6px 0 10px}
 .rhTotal span{font-size:.42em;margin-left:5px}
 .rhCount{display:grid;grid-template-columns:repeat(4,1fr);font-size:13px;color:#decbd9;background:#0d102775;border-radius:12px;margin:18px 0 12px;padding:12px 0}
@@ -90,7 +113,7 @@
   .rhTracks,.rhDaily{flex:1;min-height:165px}
   .rhTracks>div:first-child{padding:10px 15px;font-size:13px}
   .rhList{padding-inline:7px}
-  .rhList button{grid-template-columns:24px 32px 1fr auto;padding:7px 9px;gap:6px;font-size:14px}
+  .rhList button{--cardWidth:24px;grid-template-columns:var(--cardWidth) 32px 1fr auto;padding:7px 9px;gap:6px;font-size:14px}
   .rhList button small,.rhList button span{font-size:11px}
   .rhDaily{overflow:auto;justify-content:safe center;gap:7px}
   .rhDaily h3,.rhDaily>div:first-of-type{display:none}
@@ -108,6 +131,9 @@
   .rhCover button:not(.gold){margin-top:10px}
 }
 @media(max-width:380px){
+  .rhBest{gap:4px;font-size:12px}
+  .rhBest button{padding-inline:7px}
+  .rhBest strong{font-size:14px}
   .rhLevels button{font-size:13px}
   .rhCover>div{max-width:56%}
   .rhCover h3{font-size:19px}

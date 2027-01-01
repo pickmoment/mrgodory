@@ -143,7 +143,7 @@ export function makeChart(song,difficulty,go=0,lanes=2){
 }
 
 export function createMusic(audio,song,chart){
-  if(!audio) return {start(){},stop(){},impact(){}}
+  if(!audio) return {start(){},stop(){},impact(){},heartbeat(){}}
   const {key,scale,lead,reply,drums,bass,phrases,bars,beat,time,encore}=arrangement(song,chart.bpm)
   const pitch=degree=>2**((key-60+scale[degree%5])/12+Math.floor(degree/5))
   const events=[]
@@ -214,5 +214,9 @@ export function createMusic(audio,song,chart){
       strike('bell',.13,pitch(5+Math.min(5,combo/10-1)),.25)
     }
   }
-  return {start,stop,impact}
+  function heartbeat(){
+    strike('D',.22,.72,.16)
+    strike('D',.14,.6,.18,audio.currentTime+.16)
+  }
+  return {start,stop,impact,heartbeat}
 }

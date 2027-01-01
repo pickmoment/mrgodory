@@ -6,10 +6,9 @@ import {levels} from './progress.js'
 import {createRun,finalize} from './engine.js'
 import {perform} from './performance.js'
 import {result} from './view.js'
-import {newSheet,editCell,sheetChart,covers,validateSheet,readSheet,libraryKey,maxBytes} from './sheet.js'
+import {newSheet,editCell,sheetChart,covers,validateSheet,readSheet,readLibrary,libraryKey,maxBytes,escapeTitle as escape} from './sheet.js'
 
 const tools=[['tap','일반'],['2','1박'],['4','2박'],['8','4박'],['swipe','↓ 쓸기'],['erase','지우개']]
-const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const laneColor=(count,lane)=>['#ff8d84','#ffbd61','#71ddba','#6dc6ff'][count===2?lane*3:lane]
 
 function measure(sheet,bar){
@@ -30,15 +29,9 @@ function measure(sheet,bar){
   return `<div class="reHead"><span>박</span>${columns.join('')}</div>${rows.join('')}`
 }
 
-function readLibrary(){
-  const list=JSON.parse(localStorage.getItem(libraryKey)||'[]')
-  if(!Array.isArray(list)) throw new Error('저장한 악보 목록을 읽을 수 없어요.')
-  return list.map(validateSheet)
-}
-
 export function mountEditor(root,initial){
-  let sheet=newSheet(initial.song,initial.lanes,initial.difficulty)
-  let bar=0,tool='tap',saved=-1,dirty=false,undo=[],redo=[],copied=null
+  let sheet=initial.sheet??newSheet(initial.song,initial.lanes,initial.difficulty)
+  let bar=0,tool='tap',saved=initial.saved??-1,dirty=false,undo=[],redo=[],copied=null
   let player,frame,dispose,loopOrigin,closed=false
   const find=selector=>root.querySelector(selector)
   const song=()=>songs[sheet.month-1]
@@ -231,11 +224,11 @@ export function mountEditor(root,initial){
     rememberTitle()
     const run=createRun(sheetChart(sheet))
     const track=song()
-    dispose=perform(root,track,run,{difficulty:1,go:0,offset:initial.offset,
+    dispose=perform(root,track,run,{difficulty:1,go:0,offset:initial.offset,editing:true,
       retry:play,quit:()=>{dispose=null;render()},complete:()=>{
         dispose=null
-        finalize(run,0)
-        root.innerHTML=result({song:track,mode:3,go:0,run,banked:true,won:run.hits*5>=run.notes.length*4})
+        const {success}=finalize(run)
+        root.innerHTML=result({song:track,mode:3,go:0,run,banked:true,won:success})
       }})
   }
   function handle(button){
@@ -261,7 +254,7 @@ export function mountEditor(root,initial){
       return
     }
     switch(d.edit){
-      case 'exit':if(mayLeave()) initial.exit();break
+      case 'exit':if(mayLeave()) initial.exit(saved);break
       case 'close':return find('dialog').close()
       case 'new':return setup()
       case 'create':{

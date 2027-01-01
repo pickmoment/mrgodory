@@ -2,8 +2,35 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {songs,beatGrid,makeChart} from '../src/games/rhythm/music.js'
 import {editCell,newSheet,sheetChart,readSheet,validateSheet} from '../src/games/rhythm/sheet.js'
-import {advance,createRun,press,release,swipe} from '../src/games/rhythm/engine.js'
+import {advance,createRun,press,release,swipe,finalize} from '../src/games/rhythm/engine.js'
+import {menu,result} from '../src/games/rhythm/view.js'
 import {makePlayer} from '../src/games/rhythm/instruments.js'
+
+test('내 악보는 자유 연주에서 저장한 칸과 패로 생존을 선택하고 편집기에서는 제한 없이 연습한다',()=>{
+  const song=songs[1]
+  const sheet={...newSheet(song,4,1),title:'연습 <4칸> & 변주'}
+  const sheets=[newSheet(songs[0],2),sheet]
+  const chart=sheetChart(sheet)
+  const state={survival:true,best:{}}
+  const props={mode:0,song,chart,difficulty:0,sheets,saved:1,state}
+  const html=menu(props)
+  assert.match(html,/내 악보 2/)
+  assert.match(html,/data-sheet="1" aria-pressed="true"/)
+  assert.match(html,/연습 &lt;4칸&gt; &amp; 변주/)
+  assert.doesNotMatch(html,/<\/button>\s*,\s*<button|data-level=|data-lanes=/)
+  assert.match(menu({...props,saved:0,chart:sheetChart(sheets[0])}),/data-act="start" disabled/)
+  assert.doesNotMatch(menu({...props,mode:1,chart:makeChart(song,0)}),/data-sheet=|data-act="survival"/)
+  const play=createRun(chart,null,true)
+  advance(play,chart.duration)
+  assert.deepEqual([play.life,play.misses],[0,5])
+  const practice=createRun(chart)
+  advance(practice,chart.duration)
+  assert.equal(practice.misses,chart.notes.length)
+  finalize(practice)
+  const end={song,run:practice,go:0,won:false,banked:true}
+  assert.match(result({...end,mode:0}),/곡 선택/)
+  assert.match(result({...end,mode:3}),/악보 편집/)
+})
 
 test('마디 반복은 앞뒤 마디를 제외하고 다음 반복의 첫 박을 정확히 예약한다',()=>{
   const times=[]

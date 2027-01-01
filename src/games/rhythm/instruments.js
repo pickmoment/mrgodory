@@ -68,25 +68,67 @@ const voices={
   shaker:[.12,(t,x,n)=>n*exp(-39*t)]
 }
 
-function sample(audio,voice){
+function sampleBank(audio){
+  if(!samples.has(audio)) samples.set(audio,{})
+  return samples.get(audio)
+}
+
+// Advance the same waveform and noise sequence whether generated in idle
+// slices or synchronously when the player starts before warm-up completes.
+function sampleBuilder(audio,voice){
   const [duration,wave]=voices[voice]
   const buffer=audio.createBuffer(1,rate*duration,rate)
   const data=buffer.getChannelData(0)
-  let seed=23
-  for(let i=0;i<data.length;i++){
-    const t=i/rate
-    seed=seed*16807%2147483647
-    data[i]=wave(t,t*2*PI*261.626,seed/1073741824-1)*Math.min(1,t*650,(duration-t)*60)
+  let seed=23,i=0
+  return (size=data.length)=>{
+    const end=Math.min(data.length,i+size)
+    for(;i<end;i++){
+      const t=i/rate
+      seed=seed*16807%2147483647
+      data[i]=wave(t,t*2*PI*261.626,seed/1073741824-1)*Math.min(1,t*650,(duration-t)*60)
+    }
+    return i===data.length?buffer:null
   }
-  return buffer
+}
+
+const hitVoices=[...Object.values(pads).map(pad=>pad.voice),'snap','D','bell']
+const allVoices=[...new Set([...hitVoices,...Object.keys(voices)])]
+
+export function warmSamples(audio,scheduler=globalThis){
+  if(!audio) return
+  const bank=sampleBank(audio)
+  const pending=allVoices.filter(voice=>!bank[voice])
+  if(!pending.length) return
+  const idle=typeof scheduler.requestIdleCallback==='function'
+  let timer,build
+  function schedule(){
+    timer=idle?scheduler.requestIdleCallback(work,{timeout:150}):scheduler.setTimeout(work,16)
+  }
+  function work(deadline){
+    const until=performance.now()+4
+    do{
+      const voice=pending[0]
+      // Playback or an audition may have completed this buffer in the meantime.
+      if(!bank[voice]){
+        build??=sampleBuilder(audio,voice)
+        const buffer=build(4096)
+        if(!buffer) continue
+        bank[voice]=buffer
+      }
+      pending.shift()
+      build=null
+      if(!pending.length) return
+    }while(performance.now()<until && (!deadline||deadline.timeRemaining()>1))
+    schedule()
+  }
+  schedule()
+  return ()=>idle?scheduler.cancelIdleCallback(timer):scheduler.clearTimeout(timer)
 }
 
 export function makePlayer(audio,events){
-  if(!samples.has(audio)) samples.set(audio,{})
-  const bank=samples.get(audio)
-  for(const {voice} of Object.values(pads)) bank[voice]??=sample(audio,voice)
-  for(const voice of ['snap','D','bell']) bank[voice]??=sample(audio,voice)
-  for(const {voice} of events) bank[voice]??=sample(audio,voice)
+  const bank=sampleBank(audio)
+  for(const voice of hitVoices) bank[voice]??=sampleBuilder(audio,voice)()
+  for(const {voice} of events) bank[voice]??=sampleBuilder(audio,voice)()
   const active=new Set()
   let timer,cursor,origin,loopStart,loopEnd
   function strike(voice,volume,rate,length,begin=audio.currentTime){

@@ -189,7 +189,7 @@ test('화투 장단 · 삼광 covers one miss and 오광 takes priority while it
   assert.deepEqual(run.sets,['삼광','오광','홍단'])
 })
 
-test('화투 장단 · GO banks at 80% accuracy, loses 20% of the prior bank on failure, and settles once',()=>{
+test('화투 장단 · 고는 80% 적중 시 2배, 실패 시 직전 점수 절반으로 한 번만 정산한다',()=>{
   const base=createRun(chart(note(1,1),note(2,5),note(3,9)))
   for(let i=1;i<=3;i++) tap(base,0,i)
   assert.deepEqual(finalize(base,0),{score:300,success:true})
@@ -205,7 +205,78 @@ test('화투 장단 · GO banks at 80% accuracy, loses 20% of the prior bank on 
 
   const failed=createRun(source,encore)
   for(let i=1;i<=3;i++) tap(failed,0,i)
-  assert.deepEqual(finalize(failed,2),{score:1120,success:false})
-  assert.equal(failed.score,1120)
+  assert.deepEqual(finalize(failed,2),{score:700,success:false})
+  assert.equal(failed.score,700)
   assert.equal(encore.score,1400)
+})
+
+test('화투 장단 · 한 프레임에 피가 바닥나면 이후 판정과 입력을 멈추고 남은 패를 실수로 세지 않는다',()=>{
+  const source=chart(...Array.from({length:26},(_,i)=>note(i+1)))
+  const run=createRun(source)
+  for(let i=1;i<=21;i++) tap(run,0,i)
+  assert.equal(run.life,5)
+  advance(run,27)
+  assert.equal(run.life,0)
+  assert.deepEqual(finalize(run),{score:2100,success:false})
+  const late=createRun(source)
+  assert.equal(press(late,0,10).length,5)
+  assert.equal(late.life,0)
+  assert.deepEqual(tap(late,0,11),[])
+  assert.deepEqual(advance(late,27),[])
+  assert.deepEqual(finalize(late),{score:0,success:false})
+  assert.deepEqual([late.hits,late.misses,late.notes[5].status],[0,5,'pending'])
+})
+
+test('화투 장단 · 빈칸은 피해 없이 콤보만 끊고 5콤보마다 피 한 장을 회복한다',()=>{
+  const run=createRun(chart(...Array.from({length:14},(_,i)=>note(i+1))))
+  tap(run,0,1)
+  tap(run,1,2)
+  assert.deepEqual([run.life,run.combo],[5,0])
+  advance(run,4.2)
+  assert.equal(run.life,2)
+  for(let i=5;i<=14;i++){
+    tap(run,0,i)
+    assert.equal(run.life,2+Math.floor((i-4)/5))
+  }
+})
+
+test('화투 장단 · 고도리는 피 두 장, 삼광은 한 번 방어, 오광은 전부 회복한다',()=>{
+  const run=createRun(chart(...[2,2,2,2,4,12,29,0,8,28,2,2,2,40,44].map((id,i)=>note(i+1,id))))
+  advance(run,4.2)
+  assert.equal(run.life,1)
+  for(let i=5;i<=7;i++) tap(run,0,i)
+  assert.deepEqual([run.life,run.score],[3,800])
+  for(let i=8;i<=10;i++) tap(run,0,i)
+  tap(run,1,10.5)
+  assert.deepEqual([run.life,run.shield],[4,1])
+  advance(run,11.2)
+  assert.deepEqual([run.life,run.shield],[4,0])
+  advance(run,13.2)
+  assert.equal(run.life,2)
+  tap(run,0,14)
+  tap(run,0,15)
+  assert.deepEqual([run.life,run.multiplier],[5,5])
+})
+
+test('화투 장단 · 고마다 피 한 장씩 줄여 시작하며 3고 독박만 전액 몰수한다',()=>{
+  const source=chart(...Array.from({length:10},(_,i)=>note(i+1)))
+  let previous=null
+  for(let go=0;go<=3;go++){
+    const run=createRun(source,previous)
+    assert.equal(run.life,5-go)
+    if(go){
+      const failed=createRun(source,previous)
+      if(go===3) for(let i=1;i<=8;i++) tap(failed,0,i)
+      advance(failed,12)
+      assert.equal(failed.life,0)
+      assert.deepEqual(finalize(failed),{score:go===3?0:previous.score/2,success:false})
+    }
+    for(let i=1;i<=10;i++) tap(run,0,i)
+    assert.ok(finalize(run).success)
+    previous=run
+  }
+  const off=createRun(source,null,false)
+  advance(off,12)
+  assert.deepEqual([off.life,off.misses],[null,10])
+  assert.equal(createRun(source,off).life,null)
 })

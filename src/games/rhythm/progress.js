@@ -6,6 +6,7 @@ export function loadProgress(){
   let data
   try{data=JSON.parse(localStorage.getItem(storageKey))}catch{}
   return {
+    survival:data?.survival!==false,
     lanes:data?.lanes===4?4:2,
     cleared:Number.isInteger(data?.cleared)&&data.cleared>=0&&data.cleared<=12?data.cleared:0,
     best:data?.best&&typeof data.best==='object'&&!Array.isArray(data.best)?data.best:{},

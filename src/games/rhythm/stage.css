@@ -26,6 +26,21 @@
 .rsProgress{height:4px;background:#574764}
 .rsProgress i{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#ed715e,#ffdf92);box-shadow:0 0 8px #ffbc6b88}
 .rsTray{height:40px;padding-block:0;background:#22203eef;border-bottom:1px solid #ffd58f57;font-size:13px;font-weight:bold;gap:8px}
+.rsLife{display:flex;align-items:center;gap:3px;color:#ffdc96;position:relative;z-index:2}
+.rsLife b{margin-right:3px}
+.rsLife i{height:clamp(15px,3.2dvh,26px);aspect-ratio:2/3;border-radius:2px;box-shadow:0 0 0 1px #ffc78085;background:#0f1026}
+.rsLife svg{display:block;height:100%;width:100%;border-radius:inherit}
+.rsLife .spent svg{opacity:.14;filter:grayscale(1)}
+.rsHeal{position:absolute;top:calc(100% + 9px);left:0;padding:3px 8px;color:#a5ffcd;background:#123630;border:1px solid #61c9a4;border-radius:6px;animation:rsHeal 1s both}
+@keyframes rsHeal{75%{opacity:1}100%{opacity:0}}
+.rsDanger:after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 5vw #ed18389c;z-index:5}
+.rsCritical:after{box-shadow:inset 0 0 8vw #ff152ed9}
+.rsDanger .rsLife{color:#ffa499}
+.rsCritical .rsLife i:first-of-type{box-shadow:0 0 0 2px #ff6d53,0 0 14px #ff382e}
+.rsSets{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:420px),(max-height:420px){
+  .rsTray:has(.rsLife) .rsCount{display:none}
+}
 .rsFan{display:flex;padding-left:6px}
 .rsFan:empty,.rsShield:empty,.rsFever:empty,.rsCombo:has(strong:empty){display:none}
 .rsFan svg{height:26px;margin-left:-6px;border-radius:2px}

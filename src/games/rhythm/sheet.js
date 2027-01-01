@@ -1,6 +1,13 @@
 import {songs,beatGrid,makeChart,dealer} from './music.js'
 
 export const libraryKey='godory.rhythm.sheets.v1'
+export function readLibrary(){
+  const list=JSON.parse(localStorage.getItem(libraryKey)||'[]')
+  if(!Array.isArray(list)) throw new Error('저장한 악보 목록을 읽을 수 없어요.')
+  return list.map(validateSheet)
+}
+
+export const escapeTitle=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 export const maxBytes=65536
 export const covers=(note,lane)=>note.lane===lane||note.otherLane===lane
 const end=note=>note.step+(note.length||0)
@@ -103,5 +110,5 @@ export function sheetChart(sheet){
     lane,kind,otherLane,time:grid[step],card:deal(kind),
     duration:length?grid[step+length]-grid[step]:0
   }))
-  return {lanes:sheet.lanes,bpm:song.bpm,duration:grid.at(-1),notes,custom:true}
+  return {lanes:sheet.lanes,bpm:song.bpm,duration:grid.at(-1),notes,custom:true,title:sheet.title}
 }

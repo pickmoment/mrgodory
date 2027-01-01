@@ -118,7 +118,7 @@ function pad(lanes,lane){
   </button>`
 }
 
-function board(song,chart,go,difficulty){
+function board(song,chart,go,difficulty,maxLife){
   const goal=Math.ceil(chart.notes.length*.8)
   const lanes=chart.lanes===4?four:two
   return `<div class="rsStage${lanes===four?' rsFour':''}">${night()}
@@ -136,7 +136,10 @@ function board(song,chart,go,difficulty){
       </div>
       <div class="rsProgress"><i></i></div>
       <div class="rsTray">
-        <span class="rsFan"></span><span class="rsCount">모은 패 0</span><span class="rsSets"></span>
+        ${maxLife?`<span class="rsLife" role="meter" aria-label="남은 피" aria-valuemin="0" aria-valuemax="${maxLife}">
+          <b></b>${repeat(maxLife,i=>`<i aria-hidden="true">${faces[i*4+2]}</i>`)}
+        </span>`:''}
+        ${maxLife?'':'<span class="rsFan"></span>'}<span class="rsCount">모은 패 0</span><span class="rsSets"></span>
         <span class="rsShield"></span>
       </div>
       <div class="rsPlay">
@@ -196,16 +199,52 @@ function markBonus(node,bonus){
 }
 
 export function createStage(root,song,chart,run,{pause,go,difficulty}){
-  root.innerHTML=board(song,chart,go,difficulty)
+  root.innerHTML=board(song,chart,go,difficulty,run.maxLife)
   const stage=root.firstElementChild
   const find=selector=>stage.querySelector(selector)
-  find('.rsTitle strong').textContent=song.title
+  find('.rsTitle strong').textContent=chart.title??song.title
   const pauseButton=find('.rsPause')
   pauseButton.addEventListener('click',pause)
   const pads=[...stage.querySelectorAll('.rsPad')]
+  const padEffects=Array(pads.length)
   const targets=[...stage.querySelectorAll('.rsTarget')]
   const rings=targets.map(target=>target.querySelector('.rsRing'))
   const animate=motionEnabled()
+  const life=find('.rsLife'),slots=[...stage.querySelectorAll('.rsLife i')]
+  let lastLife=run.maxLife,warning
+  function showLife(initial=false){
+    if(!life||(!initial&&run.life===lastLife)) return
+    life.setAttribute('aria-valuenow',run.life)
+    life.firstElementChild.textContent='피 '+run.life
+    stage.classList.toggle('rsDanger',run.life<=2)
+    stage.classList.toggle('rsCritical',run.life===1)
+    slots.forEach((slot,i)=>{
+      slot.classList.toggle('spent',i>=run.life)
+      if(animate && i>=lastLife && i<run.life){
+        slot.animate([
+          {transform:'translate(20px,65px) rotate(28deg) scale(1.6)',opacity:0},
+          {transform:'translateY(-4px) scale(1.2)',opacity:1,offset:.8},
+          {transform:'none'}
+        ],{duration:340,delay:(i-lastLife)*45,easing:'ease-out'})
+      }
+    })
+    if(animate && run.life===1){
+      warning=slots[0].animate([{opacity:1},{opacity:.45},{opacity:1}],{duration:900,iterations:Infinity})
+    }else if(warning){
+      warning.cancel()
+      warning=null
+    }
+    if(run.life>lastLife){
+      const plus=document.createElement('span')
+      plus.className='rsHeal'
+      plus.textContent='피 +'+(run.life-lastLife)
+      life.querySelector('.rsHeal')?.remove()
+      life.append(plus)
+      plus.onanimationend=()=>plus.remove()
+    }
+    lastLife=run.life
+  }
+  showLife(true)
   const nextBeat=Array(pads.length),guides=Array(pads.length)
   const score=find('.rsPoints strong'),hits=find('.rsPoints b'),progress=find('.rsProgress i')
   const collection=find('.rsFan'),count=find('.rsCount'),sets=find('.rsSets'),shield=find('.rsShield')
@@ -257,14 +296,19 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
     const burst=document.createElement('i')
     burst.className='rsBurst '+grade
     if(animate){
-      const pad=pads[lane].firstElementChild
-      const depth={perfect:.12,great:.075,good:.045}[grade]
-      pad.getAnimations().forEach(animation=>animation.cancel())
-      pad.animate([
-        {scale:String(1-depth),filter:'brightness('+(1+depth*4)+')'},
-        {scale:String(1+depth*.35),offset:.55},
-        {scale:'1',filter:'brightness(1)'}
-      ],{duration:155,easing:'ease-out'})
+      // Keep the handle so another hit never has to flush style via getAnimations().
+      const prior=padEffects[lane]
+      prior?.animation.cancel()
+      if(prior?.grade===grade) prior.animation.play()
+      else{
+        const depth={perfect:.12,great:.075,good:.045}[grade]
+        const animation=pads[lane].firstElementChild.animate([
+          {scale:String(1-depth),filter:'brightness('+(1+depth*4)+')'},
+          {scale:String(1+depth*.35),offset:.55},
+          {scale:'1',filter:'brightness(1)'}
+        ],{duration:155,easing:'ease-out'})
+        padEffects[lane]={animation,grade}
+      }
       const rays=grade==='perfect'?12:grade==='great'?6:0
       burst.innerHTML=repeat(rays,i=>`<em style="--angle:${i*360/rays}deg"></em>`)
     }else burst.classList.add('rsStill')
@@ -324,7 +368,7 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
       }
       until=time+(event.type==='hold'?event.note.duration:.54)
       judge.dataset.grade=event.grade??event.type
-      judge.textContent=event.protectedCombo?'콤보 보호':event.label
+      judge.textContent=event.protectedCombo?'삼광 보호':life&&event.type==='miss'&&event.note?'피 −1':event.label
       if(event.type!=='hit') continue
       noteLanes(event.note).forEach(i=>impact(i,event.grade))
       if(animate&&run.combo>0&&run.combo%10===0){
@@ -343,6 +387,7 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
     timeline.sync(time,now)
     move(time)
     feedback(time,events)
+    showLife()
     const opening=first-time
     setText(start,opening>.2?Math.min(3,Math.ceil(opening/beat)):'')
     if(lastScore!==run.score){
@@ -357,12 +402,14 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
     setText(fever,hot?`피버 ×${run.multiplier} · ${Math.ceil(run.feverUntil-time)}초`:'')
     if(nCards!==run.cards.length){
       nCards=run.cards.length
-      collection.innerHTML=run.cards.slice(-4).map(id=>faces[id]).join('')
+      if(collection) collection.innerHTML=run.cards.slice(-4).map(id=>faces[id]).join('')
       count.textContent=`모은 패 ${nCards}`
     }
   }
   return {pads,render,pause:timeline.pause,destroy(){
     pauseButton.removeEventListener('click',pause)
+    warning?.cancel()
+    padEffects.forEach(effect=>effect.animation.cancel())
     timeline.destroy()
     visible.clear()
     stage.remove()

@@ -7,7 +7,7 @@ import {keyboardInput} from './keys.js'
 
 // The audio clock drives the judgement windows, the falling cards and the song.
 // Muted games use a monotonic clock with the same pause and resume behavior.
-export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}){
+export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry,editing=false}){
   const chart=run.chart
   const controls=new AbortController()
   const {signal}=controls
@@ -16,11 +16,20 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
   const clock=()=>audio?audio.currentTime:performance.now()/1000
   const stage=createStage(root,song,chart,run,{go,difficulty,pause})
   const down=new Map()
-  let origin,frame,pausedAt=0,paused=true,timer
+  let origin,frame,pausedAt=0,paused=true,timer,nextPulse=0
   const position=()=>clock()-origin-offset/1000
 
   function feedback(t,events,frameTick=false){
+    if(run.life===0){
+      destroy()
+      complete()
+      return
+    }
     if(!frameTick && !events.length) return
+    if(!paused && run.life===1 && t>=nextPulse){
+      music.heartbeat()
+      nextPulse=t+120/chart.bpm
+    }
     const now=performance.now()
     let pulse=0
     for(const event of events){
@@ -36,6 +45,7 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
     if(paused||signal.aborted) return
     const t=position()
     feedback(t,advance(run,t),true)
+    if(signal.aborted) return
     if(t>=chart.duration){
       destroy()
       complete()
@@ -52,6 +62,7 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
     for(const {lane} of down.values()){
       const t=pausedAt-offset/1000
       feedback(t,release(run,lane,t))
+      if(signal.aborted) return
       delete stage.pads[lane].dataset.pressed
     }
     down.clear()
@@ -63,12 +74,13 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
     cancelAnimationFrame(frame)
     music.stop()
     clearInput()
+    if(signal.aborted) return
     stage.pause(pausedAt-offset/1000)
     const dialog=document.createElement('dialog')
     dialog.className='rhDialog rhPause'
     dialog.innerHTML=`<h2>잠시 멈춤</h2><p>${song.title} · ${go?go+'고':'본곡'}</p>
       <button class="gold">계속 연주</button>
-      <button>본곡부터 다시</button><button>${chart.custom?'악보 편집으로':'곡 선택으로'}</button>
+      <button>본곡부터 다시</button><button>${editing?'악보 편집으로':'곡 선택으로'}</button>
       ${go?'<small>다시 시작하거나 나가면 이번 점수는 저장되지 않아요.</small>':''}`
     root.append(dialog)
     const [resume,again,leave]=dialog.querySelectorAll('button')
@@ -103,7 +115,7 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
   }
   function end(id){
     const input=down.get(id)
-    if(!input) return
+    if(!input||signal.aborted) return
     const t=position()
     down.delete(id)
     delete stage.pads[input.lane].dataset.pressed
@@ -111,7 +123,7 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
   }
   function slide(id,y){
     const input=down.get(id)
-    if(!input||input.swiped||y-input.y<18) return
+    if(!input||signal.aborted||input.swiped||y-input.y<18) return
     input.swiped=true
     const t=position()
     feedback(t,swipe(run,input.lane,t))

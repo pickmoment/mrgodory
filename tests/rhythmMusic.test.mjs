@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {kind,month} from '../src/cards/model.js'
 import {songs,makeChart,createMusic} from '../src/games/rhythm/music.js'
-import {makePlayer} from '../src/games/rhythm/instruments.js'
+import {makePlayer,warmSamples} from '../src/games/rhythm/instruments.js'
 
 test('열두 달의 모든 난이도에서 완주하면 48장을 전부 모을 수 있다',()=>{
   assert.deepEqual(songs.map(song=>song.month),Array.from({length:12},(_,i)=>i+1))
@@ -102,6 +102,47 @@ function mockAudio(){
   }
   return {audio,strikes}
 }
+
+test('유휴 시간에 분할 합성한 음원은 즉시 합성한 음원과 같고 모든 곡에서 재사용된다',()=>{
+  const {audio,strikes}=mockAudio()
+  const queue=[]
+  const scheduler={requestIdleCallback(fn){queue.push(fn)}}
+  assert.equal(warmSamples(null,scheduler),undefined)
+  warmSamples(audio,scheduler)
+  let slices=0
+  while(queue.length){
+    assert.ok(++slices<200)
+    queue.shift()({timeRemaining:()=>0})
+  }
+  assert.ok(slices>20)
+  assert.equal(warmSamples(audio,scheduler),undefined)
+  audio.createBuffer=()=>assert.fail('연주 중 중복 합성')
+  for(const song of songs) createMusic(audio,song,makeChart(song,2,0,4))
+  const cold=mockAudio()
+  for(const [context,events] of [[audio,strikes],[cold.audio,cold.strikes]]){
+    const player=makePlayer(context,[])
+    for(const voice of ['buk','chae','kkwaenggwari','bell']) player.strike(voice,1,1,.5)
+    assert.equal(events.length,4)
+    player.stop()
+  }
+  for(const [i,{source}] of strikes.entries()){
+    assert.deepEqual(source.buffer.getChannelData(0),cold.strikes[i].source.buffer.getChannelData(0))
+  }
+})
+
+test('유휴 콜백이 없는 환경에서 준비를 취소한 직후에도 완전한 음원이 재생된다',()=>{
+  const {audio,strikes}=mockAudio()
+  let task
+  const cancel=warmSamples(audio,{
+    setTimeout(fn){task=fn;return 9},
+    clearTimeout(id){assert.equal(id,9);task=null}
+  })
+  task({timeRemaining:()=>0})
+  cancel()
+  assert.equal(task,null)
+  makePlayer(audio,[]).strike('buk',1,1,.5)
+  assert.ok(strikes[0].source.buffer.getChannelData(0).slice(4096).some(value=>value!==0))
+})
 
 test('F와 J의 장구 소리는 두 모드에서 같고 동시 치기는 두 악기에 타격음 하나를 겹친다',()=>{
   const {audio,strikes}=mockAudio()
