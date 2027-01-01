@@ -13,6 +13,44 @@ const context={
   play:a=>'data-play='+JSON.stringify(a),card:id=>`<span>${id}</span>`
 }
 
+test('월하대전 · 놓은 띠를 곧바로 회수하는 경로와 반대 경로의 점수를 구분한다',()=>{
+  const g=freshBoard(moon,2)
+  g.pos[0]=11
+  g.hands[0]=[5,8,10]
+  const before=structuredClone(g)
+  const html=moon.render(g,{...context,me:0,active:true})
+  assert.deepEqual(g,before)
+  assert.equal(html.match(/data-mn-card=/g).length,3)
+  assert.equal(html.match(/data-play=/g).length,2)
+  assert.match(html,/data-mn-to="9" data-dir="-1" data-gain="1"/)
+  assert.match(html,/data-mn-to="1" data-dir="1" data-gain="7"/)
+  assert.match(html,/낸 패 포함 2장 2점 · 점령 3점 · 보급 2점/)
+  assert.ok(moveBoard(moon,g,0,{id:5,dir:1}))
+  const move=describeMove('moon',moon,before,g)
+  assert.deepEqual(move.loot,[7,5])
+  assert.match(move.result,/낸 패 포함 2장 획득 · 점령 · 보급 \+2 · \+7점/)
+  assert.doesNotMatch(moon.render(g,{...context,me:0,active:false}),/data-play=/)
+})
+
+test('월하대전 · 방패 방어와 상대에게서 광을 가져오는 침공을 구분한다',()=>{
+  for(const shield of [false,true]){
+    const g=freshBoard(moon,2)
+    g.hands[0]=[2]
+    g.piles[11]=[]
+    g.owners[11]=1
+    g.won[1]=[47,44]
+    g.shields[11]=shield
+    const before=structuredClone(g)
+    const html=moon.render(g,{...context,me:0,active:true})
+    assert.match(html,shield?/방패 방어/:/침공 · 1장 2점/)
+    assert.ok(moveBoard(moon,g,0,{id:2,dir:-1}))
+    const move=describeMove('moon',moon,before,g)
+    assert.equal(move.rival,shield?undefined:1)
+    assert.deepEqual(move.loot,shield?[]:[44])
+    assert.match(move.result,shield?/방패 방어/:/침공 · 1장 획득 · \+2점/)
+  }
+})
+
 test('월하대전 · 모든 출발 월에서 양방향으로 1~4칸을 빠짐없이 이동한다',()=>{
   const wire=boardTransport('moon',moon)
   for(let from=0;from<12;from++) for(const id of [2,1,4,0]) for(const dir of [-1,1]){

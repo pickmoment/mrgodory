@@ -34,12 +34,15 @@ export function describeMove(id,mode,prev,next){
   const text=(thief&&last.go?last.go+'고 · ':'')+label(last.id)+' · '+direction
   const result=thief?
     last.lost?last.lost+'장 반납':last.bank?last.bank+'장 확보':last.count?last.count+'장 발견':'빈칸':
-    [last.raid==='taken'?'침공':last.raid==='blocked'?'방패 방어':'',last.count?last.count+'장 획득':'빈칸',last.claim?'점령':''].filter(Boolean).join(' · ')
+    [last.raid==='taken'?'침공':last.raid==='blocked'?'방패 방어':'',
+      last.count?(month(last.id)===to+1?'낸 패 포함 ':'')+last.count+'장 획득':last.raid==='none'?'빈칸':'',
+      last.claim?'점령':'',last.bonus?'보급 +'+last.bonus:'',next.shields[to]?'방패 충전':''].filter(Boolean).join(' · ')
   const loot=thief?(last.lost?[]:[...next.won[seat],...next.bag].slice(prev.won[seat].length+prev.bag.length)):
     next.won[seat].slice(prev.won[seat].length)
   const tile=month(last.id)-1
   const pile=thief?prev.stalls[tile]:prev.piles[tile]
   return {seat,card:last.id,tile,placed:pile.length+1,light:[...pile,last.id].some(c=>kind(c)==='광'),
+    ...(!thief && last.raid==='taken'?{rival:prev.owners[to]}:{}),
     path,direction,text,loot,result:result+points}
 }
 
@@ -118,6 +121,7 @@ export async function showMove(root,move,ctx,signal){
     count.textContent=move.placed
     slots[path[0]].classList.remove('th-here')
   }else{
+    target.querySelector('.mn-stack').innerHTML=face
     const counter=target.querySelector('.mn-count')
     counter.classList.toggle('mn-light',move.light)
     counter.textContent=(move.light?'光 ':'')+move.placed+'장'
@@ -157,9 +161,17 @@ export async function showMove(root,move,ctx,signal){
   progress.textContent=move.result
   rider.classList.add('arLanded')
   const destination=slots[path.at(-1)]
+  if(!thief){
+    destination.querySelector('.mn-stack').replaceChildren()
+    const counter=destination.querySelector('.mn-count')
+    counter.classList.remove('mn-light')
+    counter.textContent='0장'
+  }
   const collected=move.loot.slice(0,4)
-  await Promise.all([wait(680),...collected.map(async (c,i)=>{
+  await Promise.all([wait(!thief&&move.result.length>20?1100:680),...collected.map(async (c,i)=>{
     await wait(125+i*52)
-    if(!signal.aborted) await flyCard(root,card(c),destination,player,360)
+    // A raid appends the opponent's card after the cards picked up from the board.
+    const from=move.rival!=null&&i===collected.length-1?root.querySelector('.arSeats').children[move.rival]:destination
+    if(!signal.aborted) await flyCard(root,card(c),from,player,360)
   })])
 }
