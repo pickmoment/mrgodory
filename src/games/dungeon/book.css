@@ -1,0 +1,67 @@
+.dg dialog.dg-dialog:has(.dg-tabs){
+  width:min(96vw,540px);height:min(92dvh,820px);max-height:94dvh;max-width:96vw;
+  padding:0;overflow:hidden;box-shadow:0 20px 70px #100915e6
+}
+.dg .dg-dialog[open]:has(.dg-tabs){display:flex;flex-direction:column}
+.dg .dg-dialog:has(.dg-tabs) h2{margin:0;padding:12px 16px 8px;font-size:23px}
+.dg .dg-dialog:has(.dg-tabs) h2 button{margin:0;font-size:13px;min-height:34px;padding:5px 12px}
+.dg .dg-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:0 12px 8px;padding:3px;border-radius:12px;background:#150e20;flex:none}
+.dg .dg-tabs button{min-height:36px;margin:0;padding:6px 0;color:#d4c5db;border:none;background:transparent;font-size:14px;box-shadow:none}
+.dg .dg-tabs [aria-pressed=true]{background:linear-gradient(#ffde9f,#edb770);color:#3a2031;font-weight:900}
+.dg .dg-sheet{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:8px 14px 18px;scrollbar-width:thin;scrollbar-color:#755773 transparent;background:#191321}
+.dg .dg-sheet:focus-visible{outline:2px solid var(--dg-gold);outline-offset:-3px}
+.dg .dg-sheet h3{font-size:17px;margin:14px 0 6px}
+.dg .dg-dialog .dg-note{font-size:13px;line-height:1.5;margin:6px 0 10px}
+.dg .dg-caption{display:flex;align-items:center;gap:4px 9px;flex-wrap:wrap;font-size:14px}
+.dg .dg-caption b{font-size:16px}
+.dg .dg-count{font-size:13px;font-variant-numeric:tabular-nums;color:#ebdcef}
+.dg .dg-badge{margin-left:auto;white-space:nowrap;font:700 11px/1.4 system-ui;color:#d9cbe2;background:#49384f;padding:3px 7px;border-radius:6px}
+.dg .dg-on{color:#9af4d1;background:#18483f}
+.dg .dg-near{color:#ffe5a7;background:#644323}
+.dg .dg-sealed{color:#ffbdb4;background:#612d3e}
+.dg .dg-rare{color:#c5ddff;background:#324a72}
+.dg .dg-entry{display:flex;align-items:center;gap:12px;padding:11px;margin:8px 0;border:1px solid #f6d39f24;border-radius:12px;background:linear-gradient(110deg,#33253c,#271e31)}
+.dg .dg-entry:has(.dg-on){border-color:#69d2b561;background:linear-gradient(110deg,#233738,#252634)}
+.dg .dg-entry>div:last-child{flex:1;min-width:0}
+.dg .dg-entry p{font-size:13px;line-height:1.45;margin:4px 0 0}
+.dg .dg-entry .dg-art,.dg .dg-entry .dg-mask,.dg .dg-token{width:48px;flex:none}
+.dg .dg-token{background:radial-gradient(#fff0af29,transparent 70%)}
+.dg .dg-mini,.dg .dg-empty{width:38px;flex:none}
+.dg .dg-empty{font:26px Georgia;text-align:center;color:#c59298}
+.dg .dg-mini small{font-size:9px}
+.dg .dg-tiles{display:flex;gap:6px;justify-content:center}
+.dg .dg-tile{width:clamp(30px,9vw,43px);text-align:center}
+.dg .dg-tile .card small{display:none}
+.dg .dg-tile>span:last-child{display:block;margin-top:6px;font-size:11px;white-space:nowrap}
+.dg .dg-owned{color:#91e6c7;font-weight:800}
+.dg .dg-owned .card{outline:1px solid #8ce9c3}
+.dg .dg-owned i{font-style:normal;margin-right:1px}
+.dg .dg-wanted{color:#cbbdd2}
+.dg .dg-wanted .card,.dg .dg-wanted .dg-art{filter:grayscale(1);opacity:.56}
+.dg .dg-wanted .card{outline:1px dashed #eee5eb}
+.dg .dg-set .dg-caption{gap:3px 6px}
+.dg .dg-set p+small{font-size:12px;display:block;margin-top:3px}
+.dg .dg-light,.dg .dg-pi,.dg .dg-combo{display:block}
+.dg .dg-light .dg-tiles{margin:12px auto;gap:clamp(8px,4vw,18px)}
+.dg .dg-light .dg-caption+.dg-caption{margin-top:5px}
+.dg .dg-ticks{display:flex;gap:4px;margin:9px 0}
+.dg .dg-ticks i{height:8px;flex:1;border-radius:3px;background:#140d1e}
+.dg .dg-ticks .dg-full{background:#edbd74}
+.dg .dg-reduction{display:flex;align-items:center;color:#b4f1e0;font-size:13px}
+.dg .dg-reduction .dg-art{width:26px;margin-right:5px}
+.dg .dg-sheet summary{padding:10px 2px;cursor:pointer;color:var(--dg-gold);font-size:14px;font-weight:700}
+.dg .dg-sheet details .dg-tiles{flex-wrap:wrap}
+.dg .dg-pi .dg-tile{width:48px}
+.dg .dg-parts{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:8px 0;gap:6px;background:#150e204d;padding:6px;border-radius:8px}
+.dg .dg-parts>div{display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px}
+.dg .dg-parts .dg-art{width:34px}
+@media(max-width:400px){
+  .dg .dg-sheet{padding:6px 9px 12px}
+  .dg .dg-entry{padding:9px;gap:9px}
+  .dg .dg-caption b{font-size:15px}
+  .dg .dg-tiles{gap:4px}
+  .dg .dg-entry p,.dg .dg-count,.dg .dg-parts>div{font-size:12px}
+  .dg .dg-parts .dg-art{width:27px}
+  .dg .dg-badge{padding:3px 5px}
+  .dg .dg-set .dg-caption{gap:3px 5px}
+}

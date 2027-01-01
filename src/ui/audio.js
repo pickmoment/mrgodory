@@ -24,6 +24,32 @@ $('audioOn').onchange=$('sound').onclick=()=>{
   if(!muted) cardSound(audio,true)
 }
 
+// Short pentatonic accents sit above the card impact.
+export function dungeonCue(audio,cue,hits){
+  if(!audio||audio.state!=='running') return
+  const notes=[392,440,523,587,659,784,880,1046,1175]
+  const phrase={
+    set:[523,659,784,1046],echo:[880,659,880],
+    combo:[notes[Math.min(hits-3,notes.length-1)]],
+    finish:[147,98,73],victory:[392,523,659,784,1046]
+  }[cue]
+  if(!phrase) return
+  const low=cue==='finish'
+  phrase.forEach((hz,i)=>{
+    const start=audio.currentTime+i*(low?.035:.07)
+    const oscillator=audio.createOscillator(),amp=audio.createGain()
+    oscillator.type=low?'triangle':'sine'
+    oscillator.frequency.setValueAtTime(hz,start)
+    if(low) oscillator.frequency.exponentialRampToValueAtTime(hz/2,start+.22)
+    amp.gain.setValueAtTime(0,start)
+    amp.gain.linearRampToValueAtTime(low?.14:.072,start+.008)
+    amp.gain.exponentialRampToValueAtTime(.0001,start+.35)
+    oscillator.connect(amp).connect(audio.destination)
+    oscillator.start(start)
+    oscillator.stop(start+.36)
+  })
+}
+
 // A sharp edge click over a brief hollow knock, or a single damped tap on felt.
 export function cardSound(audio,matched,pitch=1){
   if(!audio || audio.state!=='running') return

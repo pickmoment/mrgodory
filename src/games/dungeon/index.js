@@ -3,6 +3,7 @@ import {showBattle} from './battleFx.js'
 import {heroes,stages} from './data.js'
 import {newRun,step} from './engine.js'
 import {screen,button,guide,book} from './view.js'
+import {details} from './tactics.js'
 
 const SAVE='godory.dungeon.v1', META='godory.dungeon.meta.v1'
 
@@ -10,7 +11,11 @@ export function mountDungeon(root,{card,exit,finish,sound}){
   let saved=null,best=0,state=null,selected=-1,target=-1,warning=''
   try {
     const data=JSON.parse(localStorage.getItem(SAVE))
-    if(data&&heroes[data.hero]&&stages[data.stage-1]&&Array.isArray(data.relics)) saved=data
+    if(data&&heroes[data.hero]&&stages[data.stage-1]&&Array.isArray(data.relics)){
+      if(!Number.isSafeInteger(data.year)||data.year<1) data.year=1
+      if(data.phase==='fight') data.flawless??=data.turn===1
+      saved=data
+    }
     best=Number(localStorage.getItem(META))||0
   }catch{warning='이 기기의 저장 기록을 읽을 수 없습니다.'}
   function store(){
@@ -27,6 +32,8 @@ export function mountDungeon(root,{card,exit,finish,sound}){
   function dialog(title,content){
     const d=root.querySelector('.dg-dialog')
     d.innerHTML='<h2>'+title+button('close','닫기')+'</h2>'+content
+    d.setAttribute('aria-label',title)
+    d.scrollTop=0
     d.showModal()
   }
   async function onClick(e){
@@ -35,7 +42,14 @@ export function mountDungeon(root,{card,exit,finish,sound}){
     const [cmd,value]=el.dataset.dg.split(':'),arg=Number(value)
     if(cmd==='exit'){exit();return}
     if(cmd==='help') return dialog('게임 방법',guide)
-    if(cmd==='book') return dialog('족보와 유물',book(state))
+    if(cmd==='book') return dialog('족보와 유물',book(state,arg===1?1:0))
+    if(cmd==='sheet'){
+      const d=root.querySelector('.dg-dialog')
+      d.querySelectorAll('.dg-tabs button').forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===arg)))
+      d.querySelectorAll('.dg-sheet').forEach((panel,i)=>{panel.hidden=i!==arg})
+      return
+    }
+    if(cmd==='details') return dialog(selected<0?'지난 행동':'예상 결과',details(state,selected,target,card))
     if(cmd==='close') return root.querySelector('.dg-dialog').close()
     if(cmd==='discard') return dialog('여정을 포기할까요?','<p>진행 중인 여정과 유물이 사라집니다. 해금한 인물은 남습니다.</p>'+button('erase','여정 포기','dg-gold'))
     if(cmd==='select'){selected=arg;target=-1;render();return}
@@ -55,10 +69,11 @@ export function mountDungeon(root,{card,exit,finish,sound}){
     }
     selected=target=-1
     const over=state?.phase==='won'||state?.phase==='lost'
-    saved=over?null:state
+    saved=state?.phase==='lost'?null:state
     best=Math.max(best,state?.wins||0)
     store()
-    if(over) finish({win:state.phase==='won',points:state.points})
+    // Each year counts once. Reopening the December choice is not a new win.
+    if(over&&prev!==state.phase&&cmd!=='resume') finish({win:state.phase==='won',points:state.points})
     if(board){
       const pick=board.querySelector('.dg-hand .dg-chosen .dg-face')
       const line=board.querySelectorAll('.dg-target')
@@ -69,7 +84,7 @@ export function mountDungeon(root,{card,exit,finish,sound}){
         if(cmd==='swap'){
           board.querySelector('.dg-log').textContent='손패 교환'
           await flyCard(root,card(played),pick,el,330)
-        }else await showBattle(root,board,state,report,card,sound,stages[state.stage-1][1])
+        }else await showBattle(board,state,report,card,sound,stages[state.stage-1][1])
       }catch(error){
         if(board.isConnected) console.warn('패 이동을 마치지 못했습니다.',error)
       }
@@ -88,5 +103,9 @@ export function mountDungeon(root,{card,exit,finish,sound}){
   }
   root.addEventListener('click',onClick)
   render(true)
-  return ()=>{root.removeEventListener('click',onClick);root.replaceChildren()}
+  return ()=>{
+    root.removeEventListener('click',onClick)
+    root.querySelector?.('.dg-cinema')?.close()
+    root.replaceChildren()
+  }
 }
