@@ -8,3 +8,6 @@
 @import "./games/dojo/memory.css";
 @import "./games/dojo/logic.css";
 @import "./games/dojo/connect.css";
+@import "./games/rhythm/style.css";
+@import "./games/rhythm/stage.css";
+@import "./games/rhythm/editor.css";

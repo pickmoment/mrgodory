@@ -1,5 +1,6 @@
 export const modes={
   dojo:{sub:'매일 다섯 판',info:'1인 · 퍼즐 7종',description:'화투로 기억력과 추리력을 시험하세요.',load:()=>import('../games/dojo/index.js')},
+  rhythm:{sub:'장단에 맞춰 짝!',info:'1인 · 리듬 12곡',description:'두 손으로 화투패를 치며 열두 달을 연주하세요.',load:()=>import('../games/rhythm/index.js')},
   thief:{sub:'까치와 싹쓸이',info:'2~4인 · 10분',description:'장터에 패를 놓고 까치를 움직여 가장 많은 점수를 모으세요.',load:()=>import('../games/thief/index.js')},
   seasons:{sub:'사계절 영토전',info:'2~4인 · 20분',description:'한 달에 두 장을 먼저 놓아 땅을 차지하고 한 계절을 독점하세요.',load:()=>import('../games/seasons/index.js')},
   moon:{sub:'달빛 아래 원정',info:'2~4인 · 30분',description:'열두 달을 누비며 패를 모으고 상대의 영토를 공략하세요.',load:()=>import('../games/moon/index.js')},
@@ -7,6 +8,14 @@ export const modes={
 }
 
 const art={
+  rhythm:`<g transform="translate(74 61) rotate(19)" stroke="#371525" stroke-width="2">
+    <rect x="-33" y="0" width="66" height="41" rx="8" fill="#ac362a"/>
+    <path d="M-30 36L-21 17L-11 41L0 20L11 41L21 17L30 36" stroke="#ffcd78" fill="none"/>
+    <ellipse rx="34" ry="30" fill="#f8cd80"/><ellipse rx="28" ry="24" fill="#194e76"/>
+    <path d="M-28 0A28 24 0 0 1 28 0A14 13 0 0 1 0 0A14 13 0 0 0-28 0" fill="#e44830" stroke="none"/>
+    <path d="M-41 -39L-12 -8M33 -44L15 -10" stroke-linecap="round" stroke-width="5" stroke="#fff2b6"/>
+    <g fill="#ffba5b"><circle cx="-12" cy="-8" r="6"/><circle cx="15" cy="-10" r="6"/></g>
+    </g>`,
   dojo:`<g fill="#143633"><path d="M18 106Q67 84 89 29L82 58L118 22L106 49L72 74L65 103Z"/></g>
     <use href="#hwa-sakura" transform="translate(90 30) scale(.88)"/>
     <use href="#hwa-plum" transform="translate(106 59) scale(.75)"/>

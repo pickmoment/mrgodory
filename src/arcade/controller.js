@@ -54,7 +54,7 @@ function exit(){
   root.replaceChildren()
   root.hidden=true
   document.body.classList.remove('inArcade')
-  if(id==='dojo'||new URLSearchParams(location.hash.slice(1)).has('board')) history.replaceState(null,'',location.pathname+location.search)
+  if(id==='dojo'||id==='rhythm'||new URLSearchParams(location.hash.slice(1)).has('board')) history.replaceState(null,'',location.pathname+location.search)
   document.title=homeTitle
   document.querySelector('[data-mode="'+id+'"]')?.focus({preventScroll:true})
 }
@@ -82,6 +82,9 @@ async function openMode(k,params){
     if(k==='dojo'){
       show()
       dispose=mode.mountDojo(root,{card,exit,sound,invite:params,finish:result=>record('dojo',result)})
+    }else if(k==='rhythm'){
+      show()
+      dispose=mode.mountRhythm(root,{exit,invite:params,finish:result=>record('rhythm',result)})
     }else if(k==='dungeon'){
       show()
       root.innerHTML='<div id="dungeon"></div>'
@@ -262,7 +265,7 @@ async function connect({session,hostKey,byCode}){
 }
 async function click(e){
   const b=e.target.closest('button')
-  if(!b||id==='dungeon'||id==='dojo') return
+  if(!b||id==='dungeon'||id==='dojo'||id==='rhythm') return
   const d=b.dataset
   if(d.size){size=+d.size;setup();return}
   if(d.capacity&&link?.hosting&&!g){
@@ -317,7 +320,7 @@ export function initArcade(params,effect){
   }
   root.addEventListener('click',click)
   dialog.addEventListener('click',e=>{
-    if((id==='dungeon'||id==='dojo')&&e.target.closest('[data-cmd=close]')) dialog.close()
+    if((id==='dungeon'||id==='dojo'||id==='rhythm')&&e.target.closest('[data-cmd=close]')) dialog.close()
     else click(e)
   })
   dialog.oncancel=e=>{if(!g && dialog.querySelector('[data-cmd="leave"]')){e.preventDefault();exit()}}
@@ -325,4 +328,5 @@ export function initArcade(params,effect){
   if(params.get('host')&&['thief','moon','seasons'].includes(params.get('board')))
     openMode(params.get('board'),{session:params.get('session'),hostKey:params.get('host'),size:Number(params.get('size'))})
   else if(params.has('dojo')&&!params.has('host')) openMode('dojo',params)
+  else if(params.has('rhythm')&&!params.has('host')) openMode('rhythm',params)
 }

@@ -1,0 +1,82 @@
+.rhTabs{grid-template-columns:repeat(4,1fr)}
+.rhTabs [data-act=editor]{color:#ffe6a5}
+.reEditor{width:min(100%,1020px);margin:auto;padding:max(14px,env(safe-area-inset-top)) 3vw max(15px,env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain}
+.reEditor button:not(.gold),.reEditor input,.reDialog select{background:#171932}
+.reEditor button{font-size:14px;padding:10px 8px}
+.reEditor .rhBar button{padding:9px 16px}
+.reDesk{display:grid;grid-template-columns:1fr 1.15fr;gap:18px;margin-top:18px}
+.reBoard,.rePanel{border-radius:20px;border:1px solid #f6c3815e;background:linear-gradient(120deg,#2c2b49,#151932);box-shadow:0 16px 38px #05071a4d;padding:22px;min-width:0}
+.rePanel{display:flex;flex-direction:column;gap:16px}
+.reTrack,.reTitle,.reNav,.reEntry,.reFiles,.reActions{display:flex;align-items:center;gap:10px}
+.reTrack{margin:-22px -22px 0;padding:20px;background:linear-gradient(120deg,#702038,#b94334);border-radius:19px 19px 0 0}
+.reTrack svg{width:44px;border-radius:5px;box-shadow:0 3px 6px #12000070}
+.reTrack strong{display:block;font:bold 23px Batang,serif;letter-spacing:-.06em}
+.reTrack small,.reEntry small{display:block;color:#ffda9f;font-size:13px;margin-top:4px}
+.reTrack button,.reTitle button{margin-left:auto;flex:none}
+.reTrack button:not(.gold){background:#40192e88}
+.reTitle .reName{font-size:16px;margin:0;padding:10px 12px;min-width:0;user-select:text}
+.reTitle button{color:var(--gold);min-width:65px}
+.reTools,.reHistory{display:grid;gap:6px;grid-template-columns:repeat(3,1fr)}
+.reTools button[aria-pressed=true]{color:#ffe6ac;background:#57415a;border-color:#ffcf85;box-shadow:0 0 0 1px #ffcf8544}
+.reHint,.reStatus{font-size:14px;line-height:1.6;color:#cdcce4}
+.reStatus{color:#ffcc7e;min-height:1.6em}
+.reHistory{grid-template-columns:repeat(4,1fr)}
+.reHistory button{padding:9px 2px;font-size:13px}
+.reActions{margin-top:auto}
+.reActions button{flex:1;padding-block:14px;font-size:16px}
+.reNav{justify-content:space-between}
+.reNav button{width:44px;padding:0;font-size:24px;height:36px}
+.reMeasure{color:#ffe2a2;font-size:19px}
+.reBoard{display:flex;flex-direction:column}
+.reBoard .reSeek{margin:6px 0;accent-color:#ffcf7f;padding:0;height:23px;cursor:pointer}
+.reGrid{display:grid;gap:4px;grid-template-rows:auto repeat(8,minmax(36px,1fr));flex:1}
+.reGrid>div{display:grid;grid-template-columns:26px repeat(var(--lanes),1fr);gap:5px;text-align:center;align-items:stretch;border-radius:7px}
+.reGrid span,.reGrid b{display:grid;place-items:center;font-size:14px;color:#c6c5dd}
+.reGrid b{color:var(--ink);font:800 17px system-ui;padding-bottom:4px}
+.reRow:nth-child(odd) span{font-size:11px;color:#a3a0b9}
+.reRow button{padding:0;min-width:0;border-color:#b1b4d826;border-radius:7px;font-size:14px}
+.reRow:nth-child(even) button:not([aria-pressed=true]){background:#323455}
+.reRow button:hover{border-color:var(--ink)}
+.reRow button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 29%,#171932);color:var(--ink);border-color:var(--ink)}
+.reRow button.tap,.reRow button.swipe{font-size:20px}
+.reRow button.tail{opacity:.72;border-block-color:transparent;font-size:17px}
+.reGrid .now{background:#ffcc69;outline:2px solid #ffcc69;box-shadow:0 0 12px #ffc85870}
+.reGrid .now span{color:#25172c;font-weight:bold}
+.reFiles{flex-wrap:wrap;gap:5px}
+.reEntry{border-top:1px solid var(--line);padding-block:4px}
+.reEntry button:first-child{flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
+.reDialog [role=alert]{color:#ffbc86}
+@media(max-width:820px){
+ .reDesk{gap:10px;grid-template-columns:1fr 1fr}
+ .rePanel,.reBoard{padding:14px}
+ .reTrack{margin:-14px -14px 0;padding:14px}
+ .reTrack strong{font-size:19px}
+}
+@media(max-width:720px){
+ .rhTabs button{font-size:clamp(11px,3.2vw,14px);white-space:nowrap}
+ .rhTabs{gap:1px;padding:4px;grid-template-columns:1fr 1.24fr 1.24fr .9fr}
+ .reEditor{padding-block:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-bottom));max-width:530px}
+ .reEditor button{font-size:12px;padding:7px 4px}
+ .reEditor .rhBar button{padding:7px 11px}
+ .reDesk{display:flex;flex-direction:column;margin-top:9px;gap:9px}
+ .rePanel,.reBoard{padding:10px;border-radius:14px}
+ .rePanel{gap:7px}
+ .reTrack{margin:-10px -10px 0;padding:8px 10px;border-radius:13px 13px 0 0}
+ .reTrack svg{width:26px}
+ .reTrack small{font-size:11px;margin-top:0}
+ .reTrack strong{font-size:17px}
+ .reTrack button{padding-inline:10px}
+ .reTitle .reName{padding:5px 8px}
+ .reTools{grid-template-columns:repeat(6,1fr);gap:3px}
+ .reTools button{padding-inline:0;font-size:clamp(11px,3vw,13px)}
+ .reHint,.reStatus{font-size:12px;line-height:1.4}
+ .reStatus:empty{display:none}
+ .reHistory{gap:4px}
+ .reActions button{font-size:14px;padding:9px}
+ .reNav button{font-size:20px;line-height:1;padding:0;height:31px}
+ .reMeasure{font-size:16px}
+ .reBoard .reSeek{height:15px;margin:6px 0}
+ .reGrid{grid-template-rows:auto repeat(8,clamp(31px,4.7dvh,49px));gap:3px}
+ .reGrid .reRow button{padding:0}
+ .reGrid b{font-size:14px;padding-bottom:1px}
+}

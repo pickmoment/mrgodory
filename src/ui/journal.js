@@ -3,7 +3,7 @@ import {flowers,kindName,month,label} from '../cards/model.js'
 import {mask} from '../cards/masks.js'
 export let avatar=0
 const spirits='눈귀신 도깨비불 구미호 두견귀 물귀신 장산범 산도깨비 달토끼 이무기 사슴귀신 불사조 저승사자'.split(' ')
-export const titles={matgo:'맞고',gostop:'고스톱',thief:'광도둑',seasons:'사계쟁패',moon:'월하대전',dungeon:'화투 던전',dojo:'두뇌 도장'}
+export const titles={matgo:'맞고',gostop:'고스톱',thief:'광도둑',seasons:'사계쟁패',moon:'월하대전',dungeon:'화투 던전',dojo:'두뇌 도장',rhythm:'화투 장단'}
 const $=id=>document.getElementById(id)
 const store='godory.journal.v1'
 function read(){
@@ -16,17 +16,23 @@ const awards=[
   ['천하통일','사계쟁패에서 두 계절 독점',s=>s.seasons?.badge],
   ['달빛 장수','월하대전에서 영토 침공 성공',s=>s.moon?.badge],
   ['저승 정복자','화투 던전에서 저승사자 처치',s=>s.dungeon?.wins],
-  ['화투의 달인','두뇌 도장을 제외한 여섯 게임에서 각각 한 번 이상 승리',s=>Object.keys(titles).every(k=>k==='dojo'||s[k]?.wins)],
+  ['화투의 달인','맞고, 고스톱, 보드게임 3종, 화투 던전에서 각각 한 번 이상 승리',s=>['matgo','gostop','thief','seasons','moon','dungeon'].every(k=>s[k]?.wins)],
   ['도장 문하생','두뇌 도장 오늘의 도전 완주',s=>s.dojo?.badge],
-  ['꾸준한 수련가','오늘의 도전 7일 연속 완주',s=>s.dojo?.streak>=7]
+  ['꾸준한 수련가','오늘의 도전 7일 연속 완주',s=>s.dojo?.streak>=7],
+  ['장단 입문자','화투 장단에서 본곡의 패를 80% 이상 맞히기',s=>s.rhythm?.wins],
+  ['풍류객','화투 장단에서 열두 달 순회 완주',s=>s.rhythm?.tour],
+  ['신의 손','화투 장단에서 본곡 전체를 한 콤보로 연주',s=>s.rhythm?.badge],
+  ['장단의 달인','화투 장단에서 3고 성공',s=>s.rhythm?.encore]
 ]
-export function record(id,{win,points,badge,streak}){
+export function record(id,{win,points,badge,streak,tour,encore}){
   const s=read()
   const data=s[id]??={games:0,wins:0,best:0}
   data.games++
   if(win) data.wins++
   data.best=Math.max(data.best,Number(points)||0)
   if(badge) data.badge=true
+  if(tour) data.tour=true
+  if(encore) data.encore=true
   if(streak) data.streak=Math.max(data.streak||0,streak)
   localStorage.setItem(store,JSON.stringify(s))
   updateLook(s)

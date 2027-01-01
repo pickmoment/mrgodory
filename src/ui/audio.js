@@ -2,6 +2,7 @@ const $=id=>document.getElementById(id)
 let audio,muted=localStorage.getItem('mute')==='1'
 export const currentAudio=()=>muted?null:audio
 
+export const soundEnabled=()=>!muted
 const soundIcon=()=>{
   $('audioOn').checked=!muted
   $('sound').innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="'+(muted?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 5q7 7 0 14')+'"/></svg>'
@@ -16,13 +17,14 @@ function unlock(){
 }
 document.addEventListener('pointerdown',unlock)
 document.addEventListener('keydown',unlock)
-$('audioOn').onchange=$('sound').onclick=()=>{
+export function toggleSound(){
   muted=!muted
   localStorage.setItem('mute',muted?'1':'0')
   soundIcon()
   unlock()
   if(!muted) cardSound(audio,true)
 }
+$('audioOn').onchange=$('sound').onclick=toggleSound
 
 // Short pentatonic accents sit above the card impact.
 export function dungeonCue(audio,cue,hits){
