@@ -121,6 +121,24 @@ test('화투 장단 · four lanes support independent gestures and chords use th
   assert.deepEqual(run.cards,[1,2,3,4,5])
 })
 
+test('화투 장단 · 길게 누르는 동안 다른 칸의 패를 처리한 뒤에도 끝 판정을 유지한다',()=>{
+  const run=createRun(chart(note(1),{...note(2,4,0,'hold'),duration:2},
+    note(2.5,5,1),note(3,6,1,'swipe'),note(4.2,7)))
+  tap(run,0,1)
+  press(run,0,2)
+  tap(run,1,2.5)
+  press(run,1,3)
+  swipe(run,1,3.1)
+  release(run,1,3.15)
+  advance(run,3.5)
+  assert.equal(run.notes[1].status,'holding')
+  release(run,0,3.96)
+  tap(run,0,4.2)
+  assert.deepEqual(run.cards,[2,5,6,4,7])
+  assert.equal(run.hits,5)
+  assert.equal(run.misses,0)
+})
+
 test('화투 장단 · delayed frames resolve chart misses and hold tails in chronological order',()=>{
   const run=createRun(chart({...note(1,0,0,'hold'),duration:1},note(1.5,1,1),note(2.1,2,1)))
   press(run,0,1)

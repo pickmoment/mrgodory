@@ -74,6 +74,10 @@ export function bot(g){
       (first!=null&&first!==g.turn?strength(first)*.55:0)
   }
   const options=g.draft?g.market:hand
-  const best=options.reduce((b,c)=>value(c)>value(b)?c:b)
-  return g.draft?{draw:g.deck.length&&value(best)<3?-1:best}:{place:best}
+  let best,highest=-Infinity
+  for(const card of options){
+    const score=value(card)
+    if(score>highest){best=card;highest=score}
+  }
+  return g.draft?{draw:g.deck.length&&highest<3?-1:best}:{place:best}
 }

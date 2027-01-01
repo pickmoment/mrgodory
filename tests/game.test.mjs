@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {score,label} from '../src/cards/model.js'
-import {placement,rewards} from '../src/classic/changes.js'
+import {fieldMonth,placement,rewards} from '../src/classic/changes.js'
+import {classicTransport} from '../src/classic/transport.js'
 import {deal,act,view,bot,sale,nextDeal,tricks,automatic,funds,eliminated,matchOver,canLowerCup} from '../src/classic/engine.js'
 import {faces,back,deckArt,bonusFace} from '../src/cards/art.js'
 import {rules,fields,encode,decode,presets,presetName} from '../src/classic/rules.js'
@@ -264,7 +265,42 @@ test('광 점수와 단, 고도리, 쌍피',()=>{
   assert.equal(sale([32],rules({cup:1}),true).price,1)
 })
 
-test('뻑, 쪽, 따닥 및 바닥 선택',()=>{
+test('일반 피 두 장이면 손패와 뒤집은 패 모두 한 장만 자동으로 고른다',()=>{
+  const g=deal()
+  g.hands[0]=[0,12]
+  g.field=[3,2,6,7]
+  g.deck=[16,4]
+  const before=structuredClone(view(g,0))
+  assert.ok(act(g,0,0))
+  assert.equal(g.phase,'flip')
+  assert.deepEqual(g.choices,[])
+  const flip=structuredClone(view(g,0))
+  assert.deepEqual(placement(before,flip).targets,[3])
+  assert.ok(act(g,0,'tick'))
+  assert.equal(g.phase,'collect')
+  assert.deepEqual(g.choices,[])
+  assert.deepEqual(placement(flip,view(g,0)).targets,[6])
+  assert.ok(act(g,0,'tick'))
+  assert.deepEqual(g.field,[2,7])
+  assert.deepEqual(g.won[0],[0,3,4,6])
+})
+
+test('직접 고른 일반 피는 그대로 가져가고 쌍피와 일반 피는 선택을 기다린다',()=>{
+  const g=deal()
+  g.hands[0]=[0,12]
+  g.field=[2,3,41,42]
+  g.deck=[16,40]
+  assert.ok(act(g,0,{hand:0,field:3}))
+  assert.deepEqual(g.take,[0,3])
+  assert.ok(act(g,0,'tick'))
+  assert.equal(g.phase,'pickDraw')
+  assert.deepEqual(g.choices,[41,42])
+  assert.ok(act(g,0,41))
+  assert.ok(act(g,0,'tick'))
+  assert.deepEqual(g.won[0],[0,3,40,41])
+})
+
+test('뻑, 쪽, 일반 피 자동 선택 후 따닥',()=>{
   for(const [floor,call] of [[[2],'뻑!'],[[],'쪽!'],[[2,3],'따닥!']]){
     const g=deal()
     g.field=[...floor,7]
@@ -272,8 +308,8 @@ test('뻑, 쪽, 따닥 및 바닥 선택',()=>{
     g.deck=[12,1]
     act(g,0,0)
     if(floor.length===2){
-      assert.ok(!act(g,0,7))
-      assert.ok(act(g,0,2))
+      assert.equal(g.phase,'flip')
+      assert.deepEqual(g.take,[0,2])
     }
     act(g,0,'tick')
     assert.equal(g.call,call)
@@ -434,6 +470,58 @@ test('보너스 쌍피와 삼피 36가지 조합의 장수, 점수, 연속 뒤�
   assert.equal(codes.size,36)
   assert.equal(rules({bonusDouble:6}).bonusDouble,0)
   assert.equal(rules({bonusTriple:-1}).bonusTriple,0)
+})
+
+test('첫뻑에는 이번에 뒤집은 보너스피만 묻고 상대가 먹을 때 함께 점수에 넣는다',()=>{
+  const g=deal(1,0,3,undefined,{bonusDouble:2,bonusTriple:1,firstP:1})
+  g.field=[1,8]
+  g.hands[0]=[0,16]
+  g.hands[1]=[3,20]
+  g.deck=[24,28,2,50,49]
+  g.won[0]=[48,41,6,7,10,11,14,15]
+  g.won[1]=[18,19,22,23,26]
+  assert.ok(act(g,0,0))
+  const before=structuredClone(view(g,1))
+  assert.ok(act(g,0,'tick'))
+  const after=structuredClone(view(g,1))
+  assert.deepEqual(after.won,before.won)
+  assert.deepEqual(after.take,[])
+  assert.deepEqual(after.field,[1,8,0,2,49,50])
+  assert.deepEqual(placement(before,after),{ids:[2],targets:[1,0],draw:true,buried:[49,50]})
+  assert.equal(rewards(before,after),null)
+  assert.deepEqual(after.balance,[2,-1,-1])
+  const guest=JSON.parse(JSON.stringify(classicTransport.view(g,1)))
+  assert.ok(classicTransport.valid({number:1,seats:2,size:3,seat:1,game:guest}))
+  assert.deepEqual(guest.field.map(c=>fieldMonth(guest,c)),[1,3,1,1,1,1])
+  assert.ok(act(g,0,'tick'))
+  assert.equal(g.turn,1)
+  assert.ok(act(g,1,{hand:3,field:1}))
+  assert.deepEqual(g.take,[1,0,2,3,49,50])
+  assert.ok(act(g,1,'tick'))
+  const collecting=structuredClone(view(g,1))
+  assert.ok(act(g,1,'tick'))
+  assert.deepEqual(g.field,[8,28])
+  assert.deepEqual(g.buried,{})
+  assert.deepEqual(g.won[1],[18,19,22,23,26,1,0,2,3,49,50,6])
+  assert.equal(score(g.won[1],g).pi,13)
+  assert.equal(g.phase,'decide')
+  assert.deepEqual(rewards(collecting,view(g,1)).stolen,[{id:6,from:0}])
+})
+
+test('여러 달에 묻힌 보너스피는 뒤집어서 자뻑을 먹을 때도 해당 달만 걷는다',()=>{
+  const g=deal(1,0,2,undefined,{bonusDouble:1,bonusTriple:1})
+  g.field=[1,5]
+  g.hands=[[0,8],[4,7]]
+  g.deck=[16,12,3,6,49,2,48]
+  for(const v of [0,'tick','tick',4,'tick','tick']) assert.ok(act(g,g.turn,v))
+  assert.deepEqual(g.buried,{48:1,49:2})
+  for(const v of [8,'tick','tick']) assert.ok(act(g,0,v))
+  assert.deepEqual(g.won[0],[1,0,2,3,48])
+  assert.deepEqual(g.field,[5,4,6,49,8])
+  assert.deepEqual(g.buried,{49:2})
+  for(const v of [7,'tick','tick']) assert.ok(act(g,1,v))
+  assert.deepEqual(g.won[1],[5,4,6,7,49,2,3])
+  assert.deepEqual(g.buried,{})
 })
 
 test('이전 보너스피 설정과 친구 방 코드를 같은 조합으로 읽는다',()=>{

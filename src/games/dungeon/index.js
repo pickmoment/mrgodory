@@ -3,7 +3,7 @@ import {showBattle} from './battleFx.js'
 import {heroes,stages} from './data.js'
 import {newRun,step} from './engine.js'
 import {screen,button,guide,book} from './view.js'
-import {details} from './tactics.js'
+import {choices,details} from './tactics.js'
 
 const SAVE='godory.dungeon.v1', META='godory.dungeon.meta.v1'
 
@@ -25,8 +25,11 @@ export function mountDungeon(root,{card,exit,finish,sound}){
       localStorage.setItem(META,String(best))
     }catch{warning='저장할 수 없습니다. 창을 닫으면 여정이 사라집니다.'}
   }
+  // Selecting another card or target leaves all turn forecasts unchanged.
+  let forecasts
   function render(reset=false){
-    root.innerHTML=screen(state,best,saved,selected,target,card,warning)
+    if(state?.phase==='fight') forecasts??=choices(state)
+    root.innerHTML=screen(state,best,saved,selected,target,card,warning,forecasts)
     if(reset) root.scrollTop=0
   }
   function dialog(title,content){
@@ -67,6 +70,7 @@ export function mountDungeon(root,{card,exit,finish,sound}){
       report=step(state,cmd,cmd==='play'||cmd==='swap'?selected:arg,target)
       if(cmd==='swap'||(cmd==='play'&&!board)) sound()
     }
+    forecasts=undefined
     selected=target=-1
     const over=state?.phase==='won'||state?.phase==='lost'
     saved=state?.phase==='lost'?null:state

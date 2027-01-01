@@ -94,6 +94,9 @@ main{margin:auto;width:min(1040px,96%);height:calc(100dvh - var(--bar) - var(--o
 .family .card+.card{margin-left:calc(var(--field)*-.55);transform:translateY(8%) rotate(8deg)}
 .family .card:nth-child(3){transform:translate(-55%,17%) rotate(-8deg)}
 .family .card:nth-child(4){transform:translate(-100%,-8%) rotate(12deg)}
+.family .buried{position:absolute;right:-8%;bottom:-17%;width:calc(var(--field)*.65);aspect-ratio:63/99;pointer-events:none}
+.family .buried .card{position:absolute;inset:0;width:100%;margin:0;transform:none}
+.buried b{position:absolute;bottom:0;right:0;background:#00594f;color:white;padding:1px 4px;border-radius:4px;font-size:clamp(9px,calc(var(--field)*.18),13px);white-space:nowrap}
 .family.picking{order:-1;width:calc(var(--field)*3.12);gap:calc(var(--field)*.21);transform:none}
 .picking .card+.card{margin:0;transform:none}
 :root{--match-glow:0 0 4px 2px #fff69a,0 0 10px 3px #ffcf17ed,0 0 22px 6px #ffa90099}

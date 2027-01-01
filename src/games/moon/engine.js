@@ -76,25 +76,33 @@ export function act(g,a){
 }
 
 // Neither the preview nor the computer looks at the next draw.
-export function preview(g,action){
-  const next=structuredClone(g),before=scores(g)
+export function preview(g,action,before=scores(g)){
+  // Copy the board arrays touched by act. Room metadata is not part of a move.
+  const next={...g,hands:g.hands.map(h=>h.slice()),deck:g.deck.slice(),
+    piles:g.piles.map(p=>p.slice()),won:g.won.map(w=>w.slice()),
+    owners:g.owners.slice(),shields:g.shields.slice(),pos:g.pos.slice(),
+    stock:g.stock.slice(),raids:g.raids.slice()}
   act(next,action)
   const delta=scores(next).map((s,i)=>s-before[i])
   return {next,delta,to:next.last.to}
 }
 export function bot(g){
-  const p=g.turn
+  const p=g.turn,before=scores(g)
   let best=-Infinity,choice
   for(const id of g.hands[p]) for(const dir of [-1,1]){
     const action={id,dir}
-    const {next,delta,to}=preview(g,action)
+    const {next,delta,to}=preview(g,action,before)
     const rivalLoss=delta.reduce((sum,d,i)=>i===p?sum:sum-d,0)
-    const follow=g.hands[p].filter(card=>card!==id).flatMap(card=>[-1,1].map(d=>{
-      const m=(to+12+steps(card)*d)%12
-      return next.piles[m].length+(next.owners[m]!==-1&&next.owners[m]!==p?2:0)
-    }))
+    let follow=0
+    for(const card of g.hands[p]){
+      if(card===id) continue
+      for(const d of [-1,1]){
+        const m=(to+12+steps(card)*d)%12
+        follow=Math.max(follow,next.piles[m].length+(next.owners[m]!==-1&&next.owners[m]!==p?2:0))
+      }
+    }
     const danger=next.pos.some((m,i)=>i!==p&&distance(m,to)<=2&&m!==to)
-    const v=delta[p]+rivalLoss/(g.hands.length-1)+Math.max(0,...follow)*.35+
+    const v=delta[p]+rivalLoss/(g.hands.length-1)+follow*.35+
       (next.shields[to] ? .6 : 0)-(danger&&next.owners[to]===p ? .45 : 0)
     if(v>best){best=v;choice=action}
   }

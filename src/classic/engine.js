@@ -34,7 +34,7 @@ export function deal(round=1,first=0,size=3,balance=Array(size).fill(0),config={
     players:joining?[order[0]]:order,waiting:joining?order.slice(1):[],sales:[],balance:[...balance],refills:[...refills],
     thresholds:seats.map(()=>r.goal),phase:joining?'join':'play',choices:[],take:[],call:'',result:null,
     rules:r,carry,cup:r.cup===3?0:r.cup,shakes:zeros(),shown:seats.map(()=>[]),skips:zeros(),turns:zeros(),
-    ppuk:{},steal:0,lastGo:-1,opening:[...balance]}
+    ppuk:{},buried:{},steal:0,lastGo:-1,opening:[...balance]}
   if(!joining) begin(g)
   return g
 }
@@ -105,25 +105,31 @@ function begin(g){
   }
 }
 function call(g,text){g.call+=(g.call?' ':'')+text}
-function stage(g,id,isDraw,target) {
+export const plainPiPair=(cards,g)=>cards.length===2 && cards.every(c=>kind(c,g)==='피')
+function stage(g,id,{isDraw=false,target,bonus=[]}) {
   const same=matches(g.field,id)
   g.field.push(id)
   g.choices=[]
-  if(isDraw && g.played!==undefined && month(g.played)===month(id)){
-    const all=matches(g.field,id)
-    if(all.length===3){
-      g.take=[]
-      g.ppuk[month(id)]=g.turn
-      const reward=!g.turns[g.turn]?g.rules.firstP:0
-      if(reward) for(const i of g.players) if(i!==g.turn) pay(g,i,g.turn,reward)
-      call(g,reward?'첫뻑! +'+reward*(g.players.length-1):'뻑!')
-    }else{
-      g.take=all
-      g.steal+=all.length===2?g.rules.kiss:g.rules.doubleHit
-      call(g,all.length===2?'쪽!':'따닥!')
-    }
-  }else if(same.length===2 && target!==undefined){
-    g.take.push(id,target)
+  const paired=isDraw && g.played!==undefined && month(g.played)===month(id)
+  if(paired && same.length===2){
+    g.take=[]
+    g.ppuk[month(id)]=g.turn
+    // Keep the bonus on the field without counting it as another matching card.
+    g.field.push(...bonus)
+    for(const c of bonus) g.buried[c]=month(id)
+    const reward=!g.turns[g.turn]?g.rules.firstP:0
+    if(reward) for(const i of g.players) if(i!==g.turn) pay(g,i,g.turn,reward)
+    call(g,reward?'첫뻑! +'+reward*(g.players.length-1):'뻑!')
+    g.phase='collect'
+    return
+  }
+  g.won[g.turn].push(...bonus)
+  if(paired){
+    g.take=[...same,id]
+    g.steal+=same.length===1?g.rules.kiss:g.rules.doubleHit
+    call(g,same.length===1?'쪽!':'따닥!')
+  }else if(same.length===2 && (target!==undefined || plainPiPair(same,g))){
+    g.take.push(id,target??same[0])
   }else if(same.length===2){
     g.choices=same
     g.phase=isDraw?'pickDraw':'pick'
@@ -131,6 +137,7 @@ function stage(g,id,isDraw,target) {
   }else if(same.length){
     g.take.push(...same,id)
     if(same.length===3){
+      g.take.push(...g.field.filter(c=>g.buried[c]===month(id)))
       const own=g.ppuk[month(id)]===g.turn
       g.steal+=own?g.rules.selfP:1
       call(g,own?'자뻑 먹기!':'뻑 먹기!')
@@ -192,6 +199,7 @@ function cupChoiceNeeded(g){
 function collect(g) {
   const t=g.turn
   g.field=g.field.filter(c=>!g.take.includes(c))
+  for(const c of g.take) delete g.buried[c]
   if(!g.field.length && (g.deck.length||g.rules.last)){
     g.steal+=g.rules.sweep
     call(g,'싹쓸이!')
@@ -246,7 +254,7 @@ function playCard(g,i,value){
     delete g.shaking
     hand.splice(hand.indexOf(value),1)
     g.played=value
-    stage(g,value,false,target)
+    stage(g,value,{target})
     return true
   }
   const option=tricks(g,hand).find(t=>t.value===value)
@@ -302,16 +310,18 @@ export function act(g,player,value) {
       g.phase=drawn?'collect':'flip'
       break
     }
-    case 'flip':
+    case 'flip': {
       if(value!=='tick' && !(value==='flip' && g.rules.flip)) return false
+      const bonus=[]
       g.drawn=g.deck.pop()
       while(g.drawn>=48){
-        g.won[player].push(g.drawn)
+        bonus.push(g.drawn)
         call(g,kind(g.drawn,g)==='삼'?'삼피!':'쌍피!')
         g.drawn=g.deck.pop()
       }
-      stage(g,g.drawn,true)
+      stage(g,g.drawn,{isDraw:true,bonus})
       break
+    }
     case 'collect':
       if(value!=='tick' && !(value==='collect' && g.rules.collect)) return false
       collect(g)

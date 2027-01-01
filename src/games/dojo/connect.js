@@ -50,8 +50,9 @@ export function mount({root,card,sound,finish,rng,daily,level,signal}){
   function updateTime(){
     const now=performance.now()
     if(!document.hidden && !busy && !document.querySelector('dialog[open]')){
+      const previous=Math.ceil(g.seconds)
       g.seconds=Math.max(0,g.seconds-(now-last)/1000)
-      showClock()
+      if(Math.ceil(g.seconds)!==previous) showClock()
       if(!g.seconds) end(false)
     }
     last=now
@@ -139,7 +140,7 @@ export function mount({root,card,sound,finish,rng,daily,level,signal}){
       if(button===hint){
         g.hints--
         g.penalty+=3
-        const {a,b,path}=links(g)[0]
+        const {a,b,path}=links(g,1)[0]
         trace([path])
         return draw('빛나는 두 패를 연결하세요.',[a,b])
       }

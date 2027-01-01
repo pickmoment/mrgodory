@@ -9,8 +9,15 @@ export function kind(id,g){
   }
   return id===32 && g?.cup===1?'쌍':kinds[month(id)-1][id%4]
 }
-export const group = (id,g) => ['삼','쌍'].includes(kind(id,g))?'피':kind(id,g)
-export const kindName = (id,g) => ({열:'열끗',쌍:'쌍피',삼:'삼피'}[kind(id,g)] || kind(id,g))
+export function group(id,g){
+  const type=kind(id,g)
+  return type==='삼'||type==='쌍'?'피':type
+}
+const names={열:'열끗',쌍:'쌍피',삼:'삼피'}
+export function kindName(id,g){
+  const type=kind(id,g)
+  return names[type]||type
+}
 export function label(id,g,show={month:true,kind:true}){
   const name=id>=48?'보너스':month(id)+'월 '+flowers[month(id)-1]
   return [show.month&&name,show.kind&&kindName(id,g)].filter(Boolean).join(' ')
@@ -19,11 +26,25 @@ export const matches = (field,id) => field.filter(c=>month(c)===month(id))
 
 export const bonusSets=[[5,'고도리',4,12,29],[3,'홍단',1,5,9],[3,'초단',13,17,25],[3,'청단',21,33,37]]
 export function score(cards,g) {
-  const n = t => cards.filter(c=>group(c,g)===t).length
-  const light=n('광'), animal=n('열'), band=n('띠')
-  const pi=n('피')+cards.reduce((sum,c)=>sum+({쌍:1,삼:2}[kind(c,g)]||0),0)
-  const bonuses=bonusSets.filter(([, ,...ids])=>ids.every(id=>cards.includes(id)))
-  const base = [0,0,0,cards.includes(44)?2:3,4,15][light] + Math.max(0,animal-4)
-    + Math.max(0,band-4) + Math.max(0,pi-9) + bonuses.reduce((v,b)=>v+b[0],0)
-  return {light,animal,band,pi,base,bonuses:bonuses.map(b=>b[1])}
+  let light=0,animal=0,band=0,pi=0
+  for(const id of cards){
+    switch(kind(id,g)){
+      case '광': light++; break
+      case '열': animal++; break
+      case '띠': band++; break
+      case '피': pi++; break
+      case '쌍': pi+=2; break
+      case '삼': pi+=3; break
+    }
+  }
+  let base = [0,0,0,cards.includes(44)?2:3,4,15][light] + Math.max(0,animal-4)
+    + Math.max(0,band-4) + Math.max(0,pi-9)
+  const bonuses=[]
+  for(const [points,name,a,b,c] of bonusSets){
+    if(cards.includes(a) && cards.includes(b) && cards.includes(c)){
+      base+=points
+      bonuses.push(name)
+    }
+  }
+  return {light,animal,band,pi,base,bonuses}
 }

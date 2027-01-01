@@ -61,6 +61,7 @@ test('화투 사천성 · 모든 단계에서 같은 씨앗은 같은 판을 만
     while(g.won.length<deck.length){
       const moves=links(g)
       assert.ok(moves.length)
+      assert.deepEqual(links(g,1),moves.slice(0,1))
       const {a,b}=moves[Math.floor(rng()*moves.length)]
       assert.ok(match(g,a,b,rng))
       assert.deepEqual(inventory(g),deck)

@@ -38,15 +38,19 @@ export function route({cells,cols},a,b){
   return best
 }
 
-export function links(g){
+export function links(g,limit=Infinity){
   const moves=[]
-  g.cells.forEach((id,a)=>{
-    if(id==null) return
+  for(let a=0;a<g.cells.length;a++){
+    const id=g.cells[a]
+    if(id==null) continue
     for(let b=a+1;b<g.cells.length;b++){
+      if(g.cells[b]==null || month(g.cells[b])!==month(id)) continue
       const path=route(g,a,b)
-      if(path) moves.push({a,b,path})
+      if(!path) continue
+      moves.push({a,b,path})
+      if(moves.length>=limit) return moves
     }
-  })
+  }
   return moves
 }
 
@@ -55,7 +59,7 @@ export function rearrange(g,rng){
   g.cells.fill(null)
   g.cells.splice(0,deck.length,...deck)
   // Force an adjacent pair only if the shuffled board is still blocked.
-  if(deck.length && !links(g).length){
+  if(deck.length && !links(g,1).length){
     const i=g.cells.findIndex((id,k)=>k>0 && month(id)===month(deck[0]))
     g.cells[i]=deck[1]
     g.cells[1]=deck[i]
@@ -101,12 +105,12 @@ export function match(g,a,b,rng){
     const moves=links(g)
     if(!moves.length) break
     const near=m=>Math.min(distance(path[0],m.path[0]),distance(path[0],m.path.at(-1)))
-    take(moves.sort((l,r)=>near(l)-near(r))[0])
+    take(moves.reduce((best,m)=>near(m)<near(best)?m:best))
     extra--
   }
   if(lines.length>1) effects.push('자동 '+(lines.length-1)+'쌍')
   g.best=Math.max(g.best,++g.chain)
-  if(g.won.length<g.cells.length && !links(g).length){
+  if(g.won.length<g.cells.length && !links(g,1).length){
     rearrange(g,rng)
     effects.push('막혀서 자동 섞기')
   }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {owner} from '../src/games/seasons/engine.js'
 import * as seasons from '../src/games/seasons/index.js'
-import {steps} from '../src/games/moon/engine.js'
+import {steps,preview} from '../src/games/moon/engine.js'
 import * as moon from '../src/games/moon/index.js'
 import {boardTransport,freshBoard,moveBoard} from '../src/arcade/board.js'
 import {describeMove} from '../src/arcade/travel.js'
@@ -12,6 +12,22 @@ const context={
   name:i=>'참가자 '+(i+1),colors:['coral','skyblue','mintcream','gold'],
   play:a=>'data-play='+JSON.stringify(a),card:id=>`<span>${id}</span>`
 }
+
+test('월하대전 · 양방향 예측이 원래 판을 바꾸지 않고 실제 이동과 일치한다',()=>{
+  const g=freshBoard(moon,3)
+  while(!g.over){
+    const before=structuredClone(g)
+    for(const dir of [-1,1]){
+      const action={id:g.hands[g.turn][0],dir}
+      const expected=structuredClone(before)
+      assert.ok(moon.act(expected,action))
+      const {next}=preview(g,action)
+      assert.deepEqual(next,expected)
+      assert.deepEqual(g,before)
+    }
+    assert.ok(moon.act(g,moon.bot(g)))
+  }
+})
 
 test('월하대전 · 놓은 띠를 곧바로 회수하는 경로와 반대 경로의 점수를 구분한다',()=>{
   const g=freshBoard(moon,2)

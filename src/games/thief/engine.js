@@ -11,7 +11,9 @@ export function prizes(cards){
   const {light,bonuses}=score(cards)
   const awards=bonuses.map(name=>[name,name==='고도리'?7:5])
   if(light>=3) awards.push(['삼광',5])
-  for(let m=1;m<=12;m++) if(cards.filter(c=>month(c)===m).length===3) awards.push([m+'월 독점',4])
+  const counts=new Uint8Array(12)
+  for(const id of cards) counts[stall(id)]++
+  for(let m=0;m<12;m++) if(counts[m]===3) awards.push([(m+1)+'월 독점',4])
   return awards
 }
 
@@ -72,17 +74,21 @@ export function act(g,action){
 }
 
 // Compare both landings with banking now. Only use visible cards and our hand.
-export function preview(g,id,dir){
+function baseline(g){
+  const won=g.won[g.turn],banked=points(won)
+  const cards=g.bag.length?[...won,...g.bag]:won
+  return {cards,banked,before:g.bag.length?points(cards):banked}
+}
+export function preview(g,id,dir,base=baseline(g)){
   const at=target(g,id,dir)
   const cards=[...g.stalls[at],...(at===stall(id)?[id]:[])]
-  const won=g.won[g.turn]
-  const before=points([...won,...g.bag])
-  const add=cards.length?points([...won,...g.bag,...cards])-before:points(won)-before
+  const add=(cards.length?points([...base.cards,...cards]):base.banked)-base.before
   return {at,cards,add}
 }
 export function choices(g){
+  const base=baseline(g)
   return g.hands[g.turn].flatMap(id=>{
-    const routes=[-1,1].map(dir=>preview(g,id,dir))
+    const routes=[-1,1].map(dir=>preview(g,id,dir,base))
     if(g.bag.length) return [{action:{type:'go',id},gain:(routes[0].add+routes[1].add)/2}]
     return routes.map(({at,add},idx)=>{
       // An exposed valuable card adjacent to the landing is an easy gift.

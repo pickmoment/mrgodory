@@ -244,7 +244,7 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
         node.classList.add('rsClose')
       }
       visible.set(note,node)
-      markBonus(node,cardBonus(run.cards,note.card))
+      if(nCards===run.cards.length) markBonus(node,cardBonus(run.cards,note.card))
     }
     for(const [note,node] of visible){
       if(note.status==='hit' || note.status==='miss'){
@@ -284,7 +284,8 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
       }
     }
     if(time>until) setText(judge,'')
-    if(time>=bonusUntil){
+    if(bonusUntil!==null && time>=bonusUntil){
+      bonusUntil=null
       sets.classList.remove('rsWin')
       setText(sets,run.sets.join(' · ') || '두 원이 겹칠 때 치세요')
     }

@@ -74,9 +74,10 @@ export function clearEffects(){
 function shower(x,y,power,blue=false){
   if(level<1||reduce.matches) return
   const ratio=Math.min(devicePixelRatio,2)
-  canvas.width=innerWidth*ratio
-  canvas.height=innerHeight*ratio
-  ctx.scale(ratio,ratio)
+  const width=Math.floor(innerWidth*ratio),height=Math.floor(innerHeight*ratio)
+  if(canvas.width!==width) canvas.width=width
+  if(canvas.height!==height) canvas.height=height
+  ctx.setTransform(ratio,0,0,ratio,0,0)
   const chips=[]
   const large=power===3
   const speed=Math.min(1.15,innerWidth/580)*(.55+power*.21)
@@ -239,9 +240,9 @@ export function clearPi(){
 }
 const piDuration=()=>level===2?1050:760
 // The game resolves the whole draw at once. Reveal only what has landed so far.
-function bonusProgress(g,to,pending){
+function bonusProgress(g,to,pending,buried){
   const pile=g.won[to]
-  const shown=score(pile.slice(0,pile.length-pending),g)
+  const shown=score(buried?pile:pile.slice(0,pile.length-pending),g)
   const profile=document.querySelector('#p'+to+' .profile')
   const pi=profile?.querySelector('.stats b:last-child')
   const points=profile?.querySelector('strong')
@@ -252,8 +253,8 @@ function bonusProgress(g,to,pending){
 }
 // The old pile has already been laid out again. Use its saved card positions
 // and keep the receiving slots in the layout until the travelling cards land.
-export function flyPi({cards,to,delay,pending},old,deck,card,nameOf,g,audio){
-  const pile=document.querySelector('#p'+to+' .loot')
+export function flyPi({cards,to,delay,pending,buried},old,deck,card,nameOf,g,audio){
+  const pile=document.querySelector(buried?'#field':'#p'+to+' .loot')
   const centerBox=document.querySelector('.center').getBoundingClientRect()
   const duration=piDuration()
   const senders=[...new Set(cards.map(s=>s.from).filter(i=>i!==undefined))]
@@ -265,7 +266,7 @@ export function flyPi({cards,to,delay,pending},old,deck,card,nameOf,g,audio){
     const stock=document.querySelector('#stock > b')
     const top=document.querySelector('#stock .deck:empty')
     if(top) top.innerHTML=back
-    bonusProgress(g,to,pending)
+    bonusProgress(g,to,pending,buried)
     finishBonus=()=>{
       bonusProgress(g,to,0)
       if(stock) stock.textContent=g.left+'장'
@@ -281,9 +282,9 @@ export function flyPi({cards,to,delay,pending},old,deck,card,nameOf,g,audio){
   caption.setAttribute('role','status')
   const kind=cards.length===1?kindName(cards[0].id,g):'피'
   const title=document.createElement('b')
-  title.textContent=stealing?kind+' '+cards.length+'장 뺏기!':'보너스 '+kind+' 획득!'
+  title.textContent=stealing?kind+' '+cards.length+'장 뺏기!':'보너스 '+kind+(buried?'!':' 획득!')
   const route=document.createElement('span')
-  route.textContent=(stealing?senders.map(nameOf).join(' · '):'더미')+' → '+nameOf(to)
+  route.textContent=buried?'더미 → 뻑패':(stealing?senders.map(nameOf).join(' · '):'더미')+' → '+nameOf(to)
   caption.append(title,route)
   document.body.append(caption)
   const labelY=Math.min(centerBox.top+centerBox.height*.44+width*.93,centerBox.bottom-caption.offsetHeight-6)
@@ -330,7 +331,7 @@ export function flyPi({cards,to,delay,pending},old,deck,card,nameOf,g,audio){
       if(!piFlights.delete(layer)) return
       layer.remove()
       slot.style.visibility=''
-      if(!stealing) bonusProgress(g,to,pending-1)
+      if(!stealing) bonusProgress(g,to,pending-1,buried)
       slot.animate([{scale:1.38,boxShadow:'0 0 22px 6px #ffce33'},{scale:1,boxShadow:'none'}],{duration:340})
       if(i===cards.length-1){
         cardSound(audio,true)
@@ -416,9 +417,10 @@ function showCall(call,name,audio){
 // One timeline drives the card animations, announcements, bot and decision timers.
 export function rewardPlan(g,previous,reward,move){
   const flights=[]
-  if(!level || !reward) return {flights,hold:0}
-  const points=reward.combo?burstDuration(3):reward.add?burstDuration(2):0
-  const {to,bonus,stolen}=reward
+  const buried=move?.buried
+  if(!level || (!reward && !buried)) return {flights,hold:0}
+  const points=reward?.combo?burstDuration(3):reward?.add?burstDuration(2):0
+  const {to=previous.turn,bonus=buried,stolen=[]}=reward??{}
   if(reduce.matches || (!bonus && !stolen.length)) return {flights,hold:points}
   const remaining=Math.max(0,bannerUntil-performance.now())
   // Bonus cards come off the deck before the replacement card strikes the field.
@@ -426,7 +428,7 @@ export function rewardPlan(g,previous,reward,move){
   if(bonus){
     strikeDelay=remaining
     for(const [i,id] of bonus.entries()){
-      flights.push({to,cards:[{id}],pending:bonus.length-i,delay:strikeDelay})
+      flights.push({to,cards:[{id}],buried:!!buried,pending:bonus.length-i,delay:strikeDelay})
       strikeDelay+=piDuration()
     }
   }
@@ -448,7 +450,7 @@ export function effects(g,previous,seat,nameOf,audio,dealt,reward,plan){
   clearTimeout(pendingReward)
   if(plan.flights.length){
     if(plan.first) showCall(plan.first,nameOf(previous.turn),audio)
-    if(g.result || reward.add || reward.combo)
+    if(g.result || reward?.add || reward?.combo)
       pendingReward=setTimeout(()=>announce(g,previous,seat,nameOf,audio,dealt,reward),plan.announceAfter)
     return
   }

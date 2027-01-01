@@ -8,7 +8,7 @@ export const signedWon=n=>(n>0?'+':'')+won(n)
 
 let detailContent=''
 export function showDetails(i,guide,{state,seat,displayName,visible,showTurn,collected,stats}){
-  const s=score(state.won[i],state)
+  const s=visible()?score(state.won[i],state):null
   const sold=state.sales.find(item=>item.i===i)
   const payers=state.rules.allPay?3:2
   const cards=state.rules.display===2&&!state.result?'종료 후 공개합니다.':collected(state.won[i],true)||'아직 가져온 패가 없어요.'
@@ -32,7 +32,7 @@ export function showDetails(i,guide,{state,seat,displayName,visible,showTurn,col
     ${sold?`<p>${!sold.forced?'죽기를 선택해 광팔이 없이 관전합니다.':sold.price?
       `자동으로 빠짐 · 광팔이 ${sold.price}점 × ${payers}명 = +${sold.price*payers}점`:'자동으로 빠졌지만 판매할 패가 없습니다.'}</p>
       ${sold.shown.length?`<p>${state.rules.reveal?'손패 전체':'판매패'}</p>${collected(sold.shown,true)}`:''}`:
-    `<p>${stats(i)}</p><h3>${visible()?s.bonuses.join(' · '):''}</h3>
+    `<p>${stats(s)}</p><h3>${visible()?s.bonuses.join(' · '):''}</h3>
     ${cards}${shown.length?'<p>공개한 패</p>'+collected(shown,true):''}`}
     <p>${moneySummary(state.rules)}</p>`
   if(detailContent!==body){

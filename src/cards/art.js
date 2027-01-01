@@ -339,8 +339,9 @@ function draw(id){
 }
 
 // Shared motifs keep the live table small even when the same cards appear in a close-up.
+define('back','<rect width="63" height="99" fill="#af221c"/><rect x="4" y="4" width="55" height="91" rx="2" stroke="#821817" fill="none"/><g opacity=".55">'+repeat(10,i=>line('M8 '+(8+i*8)+'l47 10 M8 '+(18+i*8)+'l47 -10',.6,'#711313'))+'</g>'+dot(31.5,49.5,19,'#8d1b16')+at(31.5,49.5,1,0,ring(8,'<ellipse cy="-9" rx="3.9" ry="7" fill="#c14331"/>')+dot(0,0,4,'#e17146')))
 const designs=Array.from({length:48},(_,id)=>symbol('card'+id,draw(id)))
 export const deckArt='<svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs stroke-linejoin="round" stroke-linecap="round">'+parts.join('')+designs.join('')+'</defs></svg>'
 export const faces=designs.map((_,id)=>'<svg viewBox="0 0 126 198" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><use href="#hwa-card'+id+'"/></svg>')
 
-export const back='<svg viewBox="0 0 63 99" aria-hidden="true"><rect width="63" height="99" fill="#af221c"/><rect x="4" y="4" width="55" height="91" rx="2" stroke="#821817" fill="none"/><g opacity=".55">'+repeat(10,i=>line('M8 '+(8+i*8)+'l47 10 M8 '+(18+i*8)+'l47 -10',.6,'#711313'))+'</g>'+dot(31.5,49.5,19,'#8d1b16')+at(31.5,49.5,1,0,ring(8,'<ellipse cy="-9" rx="3.9" ry="7" fill="#c14331"/>')+dot(0,0,4,'#e17146'))+'</svg>'
+export const back='<svg viewBox="0 0 63 99" aria-hidden="true"><use href="#hwa-back"/></svg>'

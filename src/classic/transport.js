@@ -29,6 +29,7 @@ function safeView(data){
     g.opening.length===n && g.opening.every(Number.isSafeInteger) &&
     (g.refills===undefined || (g.refills.length===n && list(g.refills,Number.MAX_SAFE_INTEGER,n))) &&
     [g.field,g.hand,g.take,g.choices].every(cards) && g.won.length===n && g.won.every(cards) &&
+    g.field.every(c=>c<48 || (Number.isInteger(g.buried?.[c]) && g.buried[c]>=1 && g.buried[c]<=12)) &&
     g.sales.length<=2 && g.sales.every(s=>Number.isInteger(s.i)&&s.i>=0&&s.i<n&&cards(s.sold)&&cards(s.shown)&&Number.isInteger(s.price)) &&
     g.balance.length===n && g.balance.every(Number.isSafeInteger) &&
     (!g.result || Number.isInteger(g.result.winner) && Number.isSafeInteger(g.result.points) &&

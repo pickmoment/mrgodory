@@ -130,9 +130,9 @@ function preview(s,p){
     '<strong>적 '+s.enemy+' → '+p.enemy+'</strong><em class="'+(p.hp<s.hp?'dg-risk':'')+'">나 '+s.hp+' → '+p.hp+'</em>'
   return button('details','<span>'+summary+'</span><span>'+hp+'</span><small>상세 〉</small>','dg-preview')
 }
-function fight(s,id,target,card){
+function fight(s,id,target,card,hand=choices(s)){
   const enemy=stages[s.stage-1][1]
-  const hand=choices(s),legal=hand[id]?.slots??[]
+  const legal=hand[id]?.slots??[]
   const pos=Math.max(0,legal.indexOf(target)),slot=legal[pos],p=hand[id]?.options[pos]
   const statuses=[s.spirit&&mask(s.spirit)+spirits[s.spirit][0],s.frozen&&propArt('ice')+'교환 불가',s.evade&&propArt('dodge')+'회피 대기',
     s.poison&&propArt('poison')+'내 맹독 '+s.poison,s.fire&&propArt('burn')+'적 화상 '+s.fire,
@@ -170,8 +170,8 @@ function heading(s){
     '<small>'+s.year+'년차 · '+s.turn+'턴'+(s.go?' · '+s.go+'고':'')+'</small></div>'
 }
 
-export function screen(state,best,saved,selected,target,card,warning){
-  const body=!state?welcome(best,saved):journey(state.stage)+(state.phase==='fight'?fight(state,selected,target,card):status(state)+interlude(state,card))
+export function screen(state,best,saved,selected,target,card,warning,forecasts){
+  const body=!state?welcome(best,saved):journey(state.stage)+(state.phase==='fight'?fight(state,selected,target,card,forecasts):status(state)+interlude(state,card))
   return '<div class="dg">'+landscape+'<div class="dg-wrap"><div class="dg-top">'+button('exit','‹ 게임 목록')+heading(state)+button('help','게임 방법')+'</div>'+
     (warning?'<p>'+warning+'</p>':'')+body+'</div><dialog class="dg-dialog"></dialog></div>'
 }

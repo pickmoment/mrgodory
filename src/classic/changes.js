@@ -1,14 +1,20 @@
-import {matches,score,bonusSets} from '../cards/model.js'
+import {matches,month,score,bonusSets} from '../cards/model.js'
+
+// Buried bonuses share a pile for display, but never participate in matching.
+export const fieldMonth=(g,id)=>id>=48?g.buried[id]:month(id)
 
 // A bomb adds three cards in one strike. Picking amongst existing cards adds none.
 export function placement(before,after){
   if(!before || before.round!==after.round || before.rev>=after.rev || before.turn!==after.turn) return null
   if(before.phase!=='play' && before.phase!=='flip') return null
-  const ids=after.field.filter(id=>!before.field.includes(id))
+  const added=after.field.filter(id=>!before.field.includes(id))
+  const ids=added.filter(id=>id<48)
   if(!ids.length) return null
   const same=matches(before.field,ids[0])
-  const targets=same.length===2 && after.phase==='flip'?same.filter(c=>after.take.includes(c)):same
-  return {ids,targets,draw:before.phase==='flip'}
+  const targets=same.length===2 && after.take.includes(ids[0])?same.filter(c=>after.take.includes(c)):same
+  const move={ids,targets,draw:before.phase==='flip'}
+  if(added.length>ids.length) move.buried=added.filter(id=>id>=48)
+  return move
 }
 
 // Compare ownership, not the steal counter. An opponent may have no pi left.

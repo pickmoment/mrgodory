@@ -10,7 +10,7 @@ export function createRun(chart,previousRun=null){
   const previousScore=previousRun?.score??0
   const lanes=chart.lanes===4?4:2
   return {
-    chart,notes:chart.notes.map(note=>({...note,status:'pending'})),
+    chart,notes:chart.notes.map(note=>({...note,status:'pending'})),cursor:0,
     previousScore,score:previousScore,combo:0,maxCombo:0,hits:0,misses:0,
     perfect:0,great:0,good:0,feverUntil:0,multiplier:1,shield:0,cards:[],sets:[],
     ribbonUntil:-Infinity,lightUntil:-Infinity,time:-Infinity,pressed:Array(lanes).fill(false),result:null
@@ -109,8 +109,11 @@ export function advance(run,time){
   const events=[]
   if(!canAdvance(run,time)) return events
   run.time=time
+  // Only discard a resolved prefix. A long hold may outlast several later taps.
+  while(run.cursor<run.notes.length && !unresolved(run.notes[run.cursor])) run.cursor++
   const due=[]
-  for(const note of run.notes){
+  for(let i=run.cursor;i<run.notes.length;i++){
+    const note=run.notes[i]
     if(note.time>time+timing.good+epsilon) break
     if(!unresolved(note)) continue
     const end=deadline(note)
@@ -118,7 +121,7 @@ export function advance(run,time){
   }
 
   // A frame can span several deadlines. Apply combo and fever effects in song order.
-  due.sort((a,b)=>a.end-b.end)
+  if(due.length>1) due.sort((a,b)=>a.end-b.end)
   for(const {note,end} of due){
     if(note.status==='holding') hit(run,events,note,note.lane,end,note.offset)
     else miss(run,events,note,note.pressLane??note.lane,end)
@@ -135,7 +138,8 @@ export function press(run,lane,time){
 
   // Each press can claim at most one start. Overlapping timing windows use the closest beat.
   let best=null,offset=Infinity
-  for(const note of run.notes){
+  for(let i=run.cursor;i<run.notes.length;i++){
+    const note=run.notes[i]
     if(note.time>time+timing.good+epsilon) break
     const otherLane=note.otherLane??(run.pressed.length===2?1-note.lane:-1)
     const matches=note.lane===lane || (note.kind==='both' && otherLane===lane)
@@ -167,12 +171,20 @@ export function press(run,lane,time){
   return events
 }
 
+function activeInLane(run,lane){
+  for(let i=run.cursor;i<run.notes.length;i++){
+    const note=run.notes[i]
+    if(note.time>run.time+timing.good+epsilon) break
+    if(active(note) && note.pressLane===lane) return note
+  }
+}
+
 export function release(run,lane,time){
   if(!validInput(run,lane,time)) return []
   const events=advance(run,time)
   if(!run.pressed[lane]) return events
   run.pressed[lane]=false
-  const note=run.notes.find(note=>active(note) && note.pressLane===lane)
+  const note=activeInLane(run,lane)
   if(!note) return events
   if(note.status==='holding' && time>=holdEnd(note)-timing.holdRelease-epsilon){
     hit(run,events,note,lane,time,note.offset)
@@ -186,8 +198,8 @@ export function swipe(run,lane,time){
   if(!validInput(run,lane,time)) return []
   const events=advance(run,time)
   if(!run.pressed[lane]) return events
-  const note=run.notes.find(note=>note.status==='partial' && note.kind==='swipe' && note.pressLane===lane)
-  if(note) hit(run,events,note,lane,time,note.offset)
+  const note=activeInLane(run,lane)
+  if(note?.kind==='swipe') hit(run,events,note,lane,time,note.offset)
   return events
 }
 
