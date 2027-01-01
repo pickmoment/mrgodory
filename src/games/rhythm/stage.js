@@ -7,6 +7,40 @@ const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('')
 const two=['홍','청'],four=['홍','주','녹','청']
 const line=84 // Percentage of the playfield at which card centres cross the strike line.
 
+// The document timeline and performance.now() share an origin. Schedule each
+// transform once, so audio buffer boundaries don't quantize the falling motion.
+export function songTimeline(){
+  const playing=new Map()
+  let origin
+  function sync(time,now){
+    const start=now-time*1000
+    // Ignore ordinary audio clock jitter. Re-anchor after a pause or real drift.
+    if(origin!=null && Math.abs(start-origin)<24) return
+    origin=start
+    for(const [animation,at] of playing) animation.startTime=origin+at
+  }
+  function play(node,frames,at,duration,iterations=1){
+    const animation=node.animate(frames,{duration:duration*1000,iterations,fill:'both',easing:'linear'})
+    playing.set(animation,at*1000)
+    if(origin!=null) animation.startTime=origin+at*1000
+    return animation
+  }
+  function stop(animation){
+    if(playing.delete(animation)) animation.cancel()
+  }
+  function pause(time){
+    origin=undefined
+    for(const [animation,at] of playing){
+      animation.pause()
+      animation.currentTime=time*1000-at
+    }
+  }
+  return {play,stop,sync,pause,destroy(){
+    for(const animation of playing.keys()) animation.cancel()
+    playing.clear()
+  }}
+}
+
 // Pin the scene to the horizon. The lanterns and the moon have separate anchors
 // so that both stay in frame on a phone, even when the roof line is cropped.
 function night(){
@@ -129,10 +163,9 @@ function noteLanes(note){
   return note.kind==='both'?[note.lane,note.otherLane??1-note.lane]:[note.lane]
 }
 
-function falling(note,container,count){
+function falling(note,lanes,container,count){
   const element=document.createElement('div')
   element.className='rsNote rs'+note.kind
-  const lanes=noteLanes(note)
   if(lanes.length===2){
     element.style.setProperty('--rsFrom',(Math.min(...lanes)+.5)*100/count+'%')
     element.style.setProperty('--rsSpan',Math.abs(lanes[1]-lanes[0])*100/count+'%')
@@ -173,14 +206,20 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
   const targets=[...stage.querySelectorAll('.rsTarget')]
   const rings=targets.map(target=>target.querySelector('.rsRing'))
   const animate=motionEnabled()
-  const nextBeat=Array(pads.length)
+  const nextBeat=Array(pads.length),guides=Array(pads.length)
   const score=find('.rsPoints strong'),hits=find('.rsPoints b'),progress=find('.rsProgress i')
   const collection=find('.rsFan'),count=find('.rsCount'),sets=find('.rsSets'),shield=find('.rsShield')
   const fever=find('.rsFever'),combo=find('.rsCombo strong'),judge=find('.rsJudge'),start=find('.rsStart')
   const field=find('.rsFall'),grid=find('.rsBeat'),first=chart.custom?2.5:run.notes[0]?.time??2.5
   const travel=[1.7,1.36,1.22][difficulty]
   const speed=line/travel,beat=60/chart.bpm
+  const timeline=songTimeline()
+  const translate=y=>({transform:`translateY(${y}%)`})
+  const fall=[translate(-.2*speed),translate(line+.3*speed)]
   grid.style.backgroundSize=`100% ${beat*speed}cqh`
+  // The guide grid spans twice the field height. Start before the count-in.
+  timeline.play(grid,[translate(0),translate(beat*speed/2)],first-Math.ceil((first+1)/beat)*beat,beat,Infinity)
+  timeline.play(progress,[{transform:'scaleX(0)'},{transform:'scaleX(1)'}],0,chart.duration)
   const visible=new Map()
   let index=0,nCards=0,until=0,bonusUntil=0,lastScore
 
@@ -188,26 +227,28 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
   // instant the first one resolves, including on a dropped animation frame.
   function timingRings(time){
     const lead=Math.min(.72,beat*1.25)
-    nextBeat.fill(Infinity)
-    for(const note of visible.keys()){
+    nextBeat.fill(null)
+    for(const [note,item] of visible){
       const remaining=note.time-time
       if(remaining>lead) break
       if(note.status==='holding') continue
-      for(const lane of noteLanes(note)){
+      for(const lane of item.lanes){
         if(note.status==='partial'&&note.pressLane===lane) continue
-        if(remaining<nextBeat[lane]) nextBeat[lane]=remaining
+        nextBeat[lane]??=note
       }
     }
     rings.forEach((ring,i)=>{
-      const delta=nextBeat[i]
-      const hidden=!Number.isFinite(delta)
-      if(ring.hidden!==hidden) ring.hidden=hidden
-      if(hidden) return
-      const fraction=Math.max(0,delta/lead)
-      const span=rings.length===4?.46:.64
-      ring.style.transform='scale('+(1+(animate?span*fraction:0))+')'
-      ring.style.opacity=String(.95-.58*fraction)
-      ring.classList.toggle('rsDue',Math.abs(delta)<=.045)
+      const note=nextBeat[i]
+      if(guides[i]?.note!==note){
+        timeline.stop(guides[i]?.animation)
+        ring.hidden=!note
+        const span=animate?(rings.length===4?.46:.64):0
+        const animation=note && timeline.play(ring,[
+          {transform:'scale('+(1+span)+')',opacity:.37},{transform:'scale(1)',opacity:.95}
+        ],note.time-lead,lead)
+        guides[i]={note,animation}
+      }
+      if(note) ring.classList.toggle('rsDue',Math.abs(note.time-time)<=.045)
     })
   }
 
@@ -238,31 +279,38 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
     while(index<run.notes.length && run.notes[index].time<=time+travel+.2){
       const note=run.notes[index++]
       if(note.status==='hit'||note.status==='miss') continue
-      const node=falling(note,field,pads.length)
+      const lanes=noteLanes(note)
+      const node=falling(note,lanes,field,pads.length)
       if(note.kind==='tap'&&[run.notes[index-2],run.notes[index]].some(other=>
         other?.lane===note.lane&&Math.abs(other.time-note.time)<travel*.21)){
         node.classList.add('rsClose')
       }
-      visible.set(note,node)
+      if(note.kind==='hold') node.style.setProperty('--rsTail',note.duration*speed+'cqh')
+      const animation=timeline.play(node,fall,note.time-travel-.2,travel+.5)
+      visible.set(note,{node,animation,lanes,held:false})
       if(nCards===run.cards.length) markBonus(node,cardBonus(run.cards,note.card))
     }
-    for(const [note,node] of visible){
+    for(const [note,item] of visible){
+      const {node}=item
       if(note.status==='hit' || note.status==='miss'){
+        timeline.stop(item.animation)
         node.remove()
         visible.delete(note)
         continue
       }
-      const active=note.status!=='pending'
       if(nCards!==run.cards.length) markBonus(node,cardBonus(run.cards,note.card))
-      const y=line+(active?0:time-note.time)*speed
-      node.style.transform=`translateY(${y}cqh)`
-      node.classList.toggle('rsHeld',active)
-      if(note.kind==='hold'){
-        const remaining=note.duration-(active?time-note.time:0)
-        node.style.setProperty('--rsTail',Math.max(0,remaining)*speed+'cqh')
+      if(!item.held && note.status!=='pending'){
+        item.held=true
+        timeline.stop(item.animation)
+        node.classList.add('rsHeld')
+        if(note.kind==='hold'){
+          const remaining=Math.max(0,note.time+note.duration-time)
+          item.animation=timeline.play(node.querySelector('i'),[
+            {transform:'scaleY('+remaining/note.duration+')'},{transform:'scaleY(0)'}
+          ],time,remaining)
+        }
       }
     }
-    grid.style.transform=`translateY(${((time-first)%beat)*speed}cqh)`
     timingRings(time)
   }
 
@@ -291,10 +339,10 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
     }
   }
 
-  function render(time,events=[]){
+  function render(time,events,now){
+    timeline.sync(time,now)
     move(time)
     feedback(time,events)
-    progress.style.transform=`scaleX(${Math.min(1,Math.max(0,time/chart.duration))})`
     const opening=first-time
     setText(start,opening>.2?Math.min(3,Math.ceil(opening/beat)):'')
     if(lastScore!==run.score){
@@ -313,9 +361,9 @@ export function createStage(root,song,chart,run,{pause,go,difficulty}){
       count.textContent=`모은 패 ${nCards}`
     }
   }
-  render(0)
-  return {pads,render,destroy(){
+  return {pads,render,pause:timeline.pause,destroy(){
     pauseButton.removeEventListener('click',pause)
+    timeline.destroy()
     visible.clear()
     stage.remove()
   }}

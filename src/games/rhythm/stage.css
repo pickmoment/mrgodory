@@ -37,7 +37,7 @@
 .rsField:before,.rsField:after{content:"";position:absolute;inset:0}
 .rsField:before{background:linear-gradient(90deg,#ff665412,transparent 12% 88%,#68c7ff14),linear-gradient(transparent 64%,#0d102440 80%,#0e11291c var(--rsLine),#0f1129)}
 .rsField:after{width:1px;margin:auto;background:linear-gradient(#ffe4b230,#ffe4b285 84%,transparent)}
-.rsBeat{position:absolute;inset:calc(var(--rsLine) - 200%) 0 -100%;background:linear-gradient(#fbdba51c 1px,transparent 1px);background-position:0 200cqh}
+.rsBeat{position:absolute;inset:calc(var(--rsLine) - 150%) 0 auto;height:200%;background:linear-gradient(#fbdba51c 1px,transparent 1px);background-position:0 150cqh}
 .rsLane0{--rsColor:#ff7666;--rsDark:#821938;--rsMid:#d93d40;--rsX:25%}
 .rsLane1{--rsColor:#60d5ff;--rsDark:#124386;--rsMid:#1477c3;--rsX:75%}
 .rsStrike{position:absolute;top:var(--rsLine);height:3px;margin-top:-1.5px;width:100%;background:#ffe7a6;box-shadow:0 0 6px #ffbe6a,0 0 17px #ff974188}
@@ -46,7 +46,8 @@
 .rsTarget{position:absolute;left:var(--rsX);top:var(--rsLine);width:clamp(35px,min(24cqw,19cqh),128px);aspect-ratio:1;transform:translate(-50%,-50%);display:grid;place-items:center;border:2px solid var(--rsColor);border-radius:50%;box-shadow:inset 0 0 0 4px #15112c,0 0 18px var(--rsMid);background:radial-gradient(var(--rsMid),var(--rsDark));outline:1px dashed #ffdda8aa;outline-offset:-9px}
 .rsTarget b{font:900 clamp(17px,6cqh,41px) Batang,serif;color:#fff4e1;text-shadow:0 2px 2px #1b0e28}
 .rsFall,.rsNote{position:absolute;inset:0}
-.rsNote{height:0;will-change:transform}
+.rsNote{transform:translateY(var(--rsLine));pointer-events:none}
+.rshold i{transform-origin:bottom}
 .rsFace{--rsHeight:clamp(29px,min(20cqw,13cqh),92px);position:absolute;left:var(--rsX);transform:translate(-50%,-50%);height:var(--rsHeight);width:calc(var(--rsHeight)*63/99)}
 .rsFace svg{display:block;width:100%;height:100%;border-radius:6%;box-shadow:0 0 0 2px #1b1220,0 0 0 4px var(--rsColor),0 5px 0 3px var(--rsDark),0 8px 9px 3px #03051685}
 .rsFace b{position:absolute;top:50%;transform:translateY(-50%);padding:3px 5px;background:var(--rsDark);border:1px solid var(--rsColor);border-radius:6px;font-size:clamp(11px,3.4cqw,16px)}

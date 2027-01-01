@@ -19,7 +19,9 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
   let origin,frame,pausedAt=0,paused=true,timer
   const position=()=>clock()-origin-offset/1000
 
-  function feedback(t,events){
+  function feedback(t,events,frameTick=false){
+    if(!frameTick && !events.length) return
+    const now=performance.now()
     let pulse=0
     for(const event of events){
       if(!['hit','hold','bonus'].includes(event.type)) continue
@@ -28,12 +30,12 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
       pulse=Math.max(pulse,event.type==='bonus'?22:event.note.kind==='both'?strength+5:strength)
     }
     if(pulse) vibrate(pulse)
-    stage.render(t,events)
+    stage.render(t,events,now)
   }
   function tick(){
     if(paused||signal.aborted) return
     const t=position()
-    feedback(t,advance(run,t))
+    feedback(t,advance(run,t),true)
     if(t>=chart.duration){
       destroy()
       complete()
@@ -61,6 +63,7 @@ export function perform(root,song,run,{go,difficulty,offset,complete,quit,retry}
     cancelAnimationFrame(frame)
     music.stop()
     clearInput()
+    stage.pause(pausedAt-offset/1000)
     const dialog=document.createElement('dialog')
     dialog.className='rhDialog rhPause'
     dialog.innerHTML=`<h2>잠시 멈춤</h2><p>${song.title} · ${go?go+'고':'본곡'}</p>
