@@ -11,4 +11,4 @@ export function shuffle(deck){
   return shuffleWith(deck,i=>random[i]%(i+1))
 }
 
-export const randomShuffle=deck=>shuffleWith(deck,i=>Math.floor(Math.random()*(i+1)))
+export const randomShuffle=(deck,rng=Math.random)=>shuffleWith(deck,i=>Math.floor(rng()*(i+1)))

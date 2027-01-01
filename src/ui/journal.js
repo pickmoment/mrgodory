@@ -3,7 +3,7 @@ import {flowers,kindName,month,label} from '../cards/model.js'
 import {mask} from '../cards/masks.js'
 export let avatar=0
 const spirits='눈귀신 도깨비불 구미호 두견귀 물귀신 장산범 산도깨비 달토끼 이무기 사슴귀신 불사조 저승사자'.split(' ')
-export const titles={matgo:'맞고',gostop:'고스톱',thief:'광도둑',seasons:'사계쟁패',moon:'월하대전',dungeon:'화투 던전'}
+export const titles={matgo:'맞고',gostop:'고스톱',thief:'광도둑',seasons:'사계쟁패',moon:'월하대전',dungeon:'화투 던전',dojo:'두뇌 도장'}
 const $=id=>document.getElementById(id)
 const store='godory.journal.v1'
 function read(){
@@ -16,15 +16,18 @@ const awards=[
   ['천하통일','사계쟁패에서 두 계절 독점',s=>s.seasons?.badge],
   ['달빛 장수','월하대전에서 영토 침공 성공',s=>s.moon?.badge],
   ['저승 정복자','화투 던전에서 저승사자 처치',s=>s.dungeon?.wins],
-  ['화투의 달인','여섯 게임에서 각각 한 번 이상 승리',s=>Object.keys(titles).every(k=>s[k]?.wins)]
+  ['화투의 달인','두뇌 도장을 제외한 여섯 게임에서 각각 한 번 이상 승리',s=>Object.keys(titles).every(k=>k==='dojo'||s[k]?.wins)],
+  ['도장 문하생','두뇌 도장 오늘의 도전 완주',s=>s.dojo?.badge],
+  ['꾸준한 수련가','오늘의 도전 7일 연속 완주',s=>s.dojo?.streak>=7]
 ]
-export function record(id,{win,points,badge}){
+export function record(id,{win,points,badge,streak}){
   const s=read()
   const data=s[id]??={games:0,wins:0,best:0}
   data.games++
   if(win) data.wins++
   data.best=Math.max(data.best,Number(points)||0)
   if(badge) data.badge=true
+  if(streak) data.streak=Math.max(data.streak||0,streak)
   localStorage.setItem(store,JSON.stringify(s))
   updateLook(s)
 }
@@ -32,9 +35,9 @@ export function card(id){
   const kind=kindName(id)
   return `<span class="card arcCard" data-id="${id}" title="${label(id)}" role="img" aria-label="${label(id)}">${faces[id]}<small aria-hidden="true"><span>${month(id)}</span><b data-kind="${kind}">${kind}</b></small></span>`
 }
-const looks=['단청','쪽빛','자수정','황금']
+const looks=['단청','쪽빛','자수정','황금','비취']
 function updateLook(s){
-  avatar=Number.isInteger(s.avatar)&&s.avatar>=1&&s.avatar<=12?s.avatar:0
+  avatar=Number.isInteger(s.avatar)&&s.avatar>=1&&s.avatar<=13?s.avatar:0
   document.body.dataset.look=s.look||0
   $('journalOpen').innerHTML=(avatar?mask(avatar):'')+(awards[s.title]?awards[s.title][0]+' · 기록':'내 기록 · 도감')
 }
@@ -54,9 +57,13 @@ export function journal(){
         const id=(m-1)*4+i
         return `<div>${card(id)}${[4,12,29].includes(id)?'고도리':[1,5,9].includes(id)?'홍단':[13,17,25].includes(id)?'초단':[21,33,37].includes(id)?'청단':id===32?'국진':kindName(id)}</div>`
       }).join('')}</div>`,
-      `<p>맞고·고스톱의 화투 뒷면과 게임판 색을 고르세요. 업적을 달성할 때마다 새로운 색이 열립니다.</p><div class="jrLooks">${looks.map((look,i)=>`<button data-skin="${i}" aria-pressed="${(s.look||0)===i}" ${i>unlocked?'disabled':''}><span class="card">${back}</span>${look}${i>unlocked?'<small>업적 '+i+'개</small>':''}</button>`).join('')}</div>`
-    ][page]+(page===3?`<h3>요괴 프로필</h3><p>화투 던전에서 물리친 요괴를 프로필로 쓸 수 있어요. 같은 그림을 다시 누르면 기본 모습으로 돌아갑니다.</p>
-      <div class="jrMasks">${spirits.map((name,i)=>`<button data-picture="${i+1}" aria-pressed="${avatar===i+1}" ${i>=best?'disabled':''}>${mask(i+1)}${i+1}월<br>${name}</button>`).join('')}</div>`:'')
+      `<p>맞고·고스톱의 화투 뒷면과 게임판 색을 고르세요. 비취는 두뇌 도장에서 오늘의 도전을 3일 연속 완주하면 열립니다.</p><div class="jrLooks">${looks.map((look,i)=>{
+        const locked=i===4?!(s.dojo?.streak>=3):i>unlocked
+        return `<button data-skin="${i}" aria-pressed="${(s.look||0)===i}" ${locked?'disabled':''}><span class="card">${back}</span>${look}${locked?'<small>'+(i===4?'3일 연속':'업적 '+i+'개')+'</small>':''}</button>`
+      }).join('')}</div>`
+    ][page]+(page===3?`<h3>프로필</h3><p>화투 던전에서 물리친 요괴나 두뇌 도장에서 오늘의 도전을 완주하고 얻은 까치를 선택하세요. 같은 그림을 다시 누르면 기본 모습으로 돌아갑니다.</p>
+      <div class="jrMasks">${spirits.map((name,i)=>`<button data-picture="${i+1}" aria-pressed="${avatar===i+1}" ${i>=best?'disabled':''}>${mask(i+1)}${i+1}월<br>${name}</button>`).join('')}
+      <button data-picture="13" aria-pressed="${avatar===13}" ${s.dojo?.badge?'':'disabled'}>${mask(13)}도장 완주<br>까치</button></div>`:'')
     box.innerHTML=`<h2 id="journalTitle">나의 고도리 <button data-close>닫기</button></h2><div class="jrTabs">${tabs.map((t,i)=>`<button data-page="${i}" aria-pressed="${i===page}">${t}</button>`).join('')}</div>${content}`
   }
   $('journalOpen').onclick=()=>{draw();box.showModal()}

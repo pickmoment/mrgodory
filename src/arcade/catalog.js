@@ -1,4 +1,5 @@
 export const modes={
+  dojo:{sub:'매일 다섯 판',info:'1인 · 퍼즐 7종',description:'화투로 기억력과 추리력을 시험하세요.',load:()=>import('../games/dojo/index.js')},
   thief:{sub:'까치와 싹쓸이',info:'2~4인 · 10분',description:'장터에 패를 놓고 까치를 움직여 가장 많은 점수를 모으세요.',load:()=>import('../games/thief/index.js')},
   seasons:{sub:'사계절 영토전',info:'2~4인 · 20분',description:'한 달에 두 장을 먼저 놓아 땅을 차지하고 한 계절을 독점하세요.',load:()=>import('../games/seasons/index.js')},
   moon:{sub:'달빛 아래 원정',info:'2~4인 · 30분',description:'열두 달을 누비며 패를 모으고 상대의 영토를 공략하세요.',load:()=>import('../games/moon/index.js')},
@@ -6,6 +7,11 @@ export const modes={
 }
 
 const art={
+  dojo:`<g fill="#143633"><path d="M18 106Q67 84 89 29L82 58L118 22L106 49L72 74L65 103Z"/></g>
+    <use href="#hwa-sakura" transform="translate(90 30) scale(.88)"/>
+    <use href="#hwa-plum" transform="translate(106 59) scale(.75)"/>
+    <g transform="translate(42 37) rotate(-14) scale(.32)"><svg width="126" height="198" overflow="hidden"><use href="#hwa-card8"/></svg></g>
+    <g transform="translate(70 25) rotate(12) scale(.35)"><svg width="126" height="198" overflow="hidden"><use href="#hwa-card0"/></svg></g>`,
   thief:'<image href="./assets/magpie.svg" x="4" y="10" width="117" height="88"/>',
   seasons:`<path fill="#344025" d="M35 105Q98 72 117 6L115 34L89 72L119 59L92 80Z"/>
     <use href="#hwa-maple" transform="translate(95 49) scale(.75) rotate(25)"/>

@@ -50,7 +50,7 @@ async function identity(){
   return {pub,pair}
 }
 
-const portrait=v=>Number.isInteger(v)&&v>=1&&v<=12?v:0
+const portrait=v=>Number.isInteger(v)&&v>=1&&v<=13?v:0
 export async function room({program,session,hostKey,byCode=false,name='',avatar=0,onStatus,onSeats,onAction,onView,onChat,config,size=5,board}){
   const transport=board??classicTransport
   if(!valid(program)||!valid(session)) throw Error('ID에는 영문, 숫자, 밑줄, 붙임표만 1~64자까지 사용할 수 있어요.')

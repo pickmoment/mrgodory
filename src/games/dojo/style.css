@@ -1,0 +1,87 @@
+#arcade.dojo{background:radial-gradient(ellipse at top,#1e5551,#0c3034 55%,#081f25);word-break:keep-all}
+.djShell{width:min(100% - 24px,820px);margin:auto;padding:max(10px,env(safe-area-inset-top)) 0 max(24px,env(safe-area-inset-bottom))}
+.djBar,.djPick,.djSummary>div{display:flex;align-items:center;justify-content:space-between}
+.djBar{display:grid;grid-template-columns:1fr auto 1fr;min-height:46px}
+.djBar button{justify-self:start;background:#0c2c2fbb;font-size:14px;padding:9px 13px}
+.djBar button:last-child{justify-self:end}
+.djBar h2{font-size:clamp(19px,5vw,27px);outline:0}
+.djSub{text-align:center;font-size:13px;color:#f7d697;margin:0 0 10px}
+.djHero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(120deg,#472030,#904439 62%,#cb784c);border:1px solid #edc58a91;border-radius:20px;padding:22px 5%;margin:16px 0 22px;box-shadow:0 7px 18px #02141447;text-shadow:0 1px 3px #25101085}
+.djScene{position:absolute;z-index:-1;right:0;bottom:0;width:50%;height:100%}
+.djHero h2{font-size:clamp(25px,5.9vw,36px);margin:4px 0}
+.djHero small,.djResult small{font:700 .56em system-ui;color:var(--gold)}
+.djLead{font-size:14px;font-weight:700;color:#ffdda3}
+.djHero p{font-size:15px}
+.djHero button{min-width:150px;margin-top:16px}
+.djPick{margin:0 2px 13px}
+.djPick h3{font:700 21px Batang,serif}
+.djPick>div{display:flex;gap:4px}
+.djPick button{padding:8px 18px;font-size:14px;background:#0d292d;color:#bdd7d4}
+.djPick button[aria-pressed=true]{color:#182e2e;background:#f4d99f}
+.djGames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.djGames button{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;padding:15px;border-radius:15px;text-align:left;background:linear-gradient(135deg,var(--djTint,#256157),#102d32);box-shadow:0 4px 10px #0002}
+.djGames button:nth-child(2),.djGames button:nth-child(7){--djTint:#805035}
+.djGames button:nth-child(3),.djGames button:nth-child(6){--djTint:#653c50}
+.djGames button:nth-child(4),.djGames button:nth-child(5){--djTint:#35567c}
+.djGames [data-dojo=stats]{--djTint:#5d5130;border-color:#f0c46991}
+.djGames strong{font:bold clamp(18px,2.5vw,22px)/1.6 Batang,serif;letter-spacing:-.05em}
+.djGames small{color:#ffdf9d;font-size:13px}
+.djGames span{font-weight:500;font-size:13px;color:#dae7db}
+.djIcon{filter:drop-shadow(0 3px 3px #01161955);width:92px}
+.djGames .djIcon{width:clamp(60px,10dvh,88px);margin:-4px -4px -10px auto;align-self:end}
+.djPanel{max-width:610px;margin:24px auto 0;padding:clamp(12px,3vw,25px);border-radius:20px;background:#0a252bcc;border:1px solid var(--line)}
+.djPanel h3{margin:22px 0 10px;color:#f5dca6}
+.djPanel p{font-size:14px;line-height:1.8;color:#cbe3d9;margin:10px 0}
+.djRank strong{border:1px solid #fbdf98aa;color:#ffda8a;border-radius:20px;margin-right:6px;padding:4px 10px}
+.djResult{max-width:425px;text-align:center;margin-top:clamp(14px,6dvh,60px)}
+.djResult h2{font-size:38px;color:#ffda8a}
+.djResult .djRank{margin:20px auto}
+.djResult button{margin:5px;width:calc(50% - 10px);padding-inline:6px}
+.djResult button.gold{width:calc(100% - 10px)}
+.djCopied input{width:100%;user-select:text}
+.djSummary>div,.djRows>div{border-bottom:1px solid var(--line);padding:9px 0}
+.djRows>div{display:grid;align-items:center;grid-template-columns:1.4fr 2.4fr 1fr;font-size:14px;gap:6px}
+.djRows>div>div:last-child{text-align:right}
+.djRows small{display:block;color:#bfdbcf}
+.djBars{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;height:44px}
+.djBars span{display:grid;place-items:center;background:linear-gradient(to top,#337166 var(--score),#17353a var(--score));font-weight:700;font-size:12px;border-radius:3px}
+.djPlay .arcCard small span{height:auto;visibility:visible}
+@media(max-width:680px){
+ .djGames{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .djGames button{padding:11px}
+ .djGames .djIcon{width:clamp(42px,12vw,68px);position:absolute;top:10px;right:11px;z-index:-1}
+ .djGames small{margin-bottom:clamp(10px,4vw,18px)}
+ .djGames span{font-size:12px}
+ .djHero{margin:10px 0 16px;padding:16px 4%}
+ .djHero p,.djLead{font-size:13px}
+ .djHero button{min-width:125px;padding:8px;margin-top:11px}
+ .djScene{width:76%;height:100%}
+ .djBar button,.djPick button{padding:9px 10px;font-size:13px}
+ .djBar{min-height:40px}
+ .djPick h3{font-size:19px}
+ .djRows>div{font-size:12px;grid-template-columns:1.5fr 2.6fr 1fr}
+ .djBars span{font-size:10px}
+}
+@media(min-width:681px) and (max-height:750px){
+ .djHero{margin:8px 0 12px;padding-block:13px}
+ .djHero h2{font-size:28px}
+ .djHero button{margin-top:9px}
+ .djGames button{padding:11px 14px}
+ .djGames .djIcon{width:54px;margin-bottom:-15px}
+ .djGames strong{font-size:20px}
+}
+@media(max-height:670px){
+ .djShell{padding-block:5px max(8px,env(safe-area-inset-bottom))}
+ .djSub{margin-bottom:5px}
+ .djPlay .djlGrid{max-width:calc(100dvh - 374px);min-width:min(260px,100%)}
+}
+@media(max-width:400px){
+ .djGames button{padding:9px}
+ .djGames .djIcon{width:40px}
+ .djGames span,.djGames small,.djRows>div{font-size:11px}
+ .djGames strong{font-size:17px}
+ .djBar button{font-size:12px;padding-inline:8px}
+ .djBars span{font-size:9px}
+ .djRows>div{grid-template-columns:1.6fr 2.8fr 1.2fr;gap:3px}
+ .djHero p{max-width:62%}
+}

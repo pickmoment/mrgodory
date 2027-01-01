@@ -1,5 +1,6 @@
 // The wooden mask uses the same curves on both sides, with different headdresses.
 export function mask(stage){
+  if(stage===13) return '<svg class="dg-mask" viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="67" fill="#ffdf9d"/><image href="./assets/magpie.svg" x="2" y="18" width="136" height="102"/></svg>'
   const color=['#b7c9df','#df6752','#ffead8','#d89677','#74bfbd','#e1a553','#b64a39','#e4dbe7','#62b6a5','#be714e','#f49258','#d6beae'][stage-1]
   const ears=stage===3||stage===8?'<path fill="'+color+'" d="M29 64Q11 45 16 8Q48 20 55 49"/><path fill="#af3b49" d="M32 51L22 20L43 46"/>':
     stage===6?'<circle fill="'+color+'" cx="28" cy="43" r="18"/><circle fill="#2d1d31" cx="28" cy="43" r="10"/>':

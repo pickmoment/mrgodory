@@ -4,3 +4,7 @@
 @import "./games/seasons/style.css";
 @import "./games/moon/style.css";
 @import "./games/dungeon/style.css";
+@import "./games/dojo/style.css";
+@import "./games/dojo/memory.css";
+@import "./games/dojo/logic.css";
+@import "./games/dojo/connect.css";

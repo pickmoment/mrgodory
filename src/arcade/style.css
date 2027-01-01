@@ -1,4 +1,4 @@
-/* Home and the four illustrated game entrances */
+/* Home and illustrated game entrances */
 #home{padding-bottom:max(3.6dvh,env(safe-area-inset-bottom))}
 .homeTools,#moreGames,.startLayout{width:min(100%,1010px);margin-inline:auto}
 .homeTools #journalOpen{margin-right:auto;color:#ffdfa1}
@@ -9,7 +9,8 @@
 #moreGames h3{display:flex;gap:14px;align-items:center;font:700 16px Batang,serif;color:#f7dda8;margin:0 auto 16px;letter-spacing:.1em}
 #moreGames h3:after,#moreGames h3:before{content:"";height:1px;background:linear-gradient(90deg,transparent,#e5b56085);flex:1}
 #moreGames h3:after{rotate:180deg}
-#gameTiles{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+#gameTiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.dojo{--dark:#164d4f;--light:#378784;--base:#081f25}
 .thief{--dark:#5a2719;--light:#c57033;--base:#331b17}
 .seasons{--dark:#264535;--light:#749953;--base:#112e23}
 .moon{--dark:#152c51;--light:#45619a;--base:#0c172b}
@@ -31,6 +32,9 @@
 }
 @media(max-width:790px){
  #gameTiles{gap:10px;grid-template-columns:1fr 1fr}
+ .arcTile.dojo{grid-column:1/-1;height:76px;padding:8px 4%;display:grid;align-content:center;grid-template-columns:max-content 1fr;column-gap:12px}
+ .arcTile.dojo small{grid-column:2;grid-row:1/3;align-self:center;margin:0}
+ .arcTile.dojo .arcScene{right:0;width:100px}
  #moreGames{max-width:540px}
  .arcTile{height:100px}
  .arcTile strong{font-size:23px}
@@ -101,6 +105,7 @@ body.inArcade #home{display:none}
 [data-skin="1"],body[data-look="1"]{--tone:hue-rotate(215deg);--tableTone:hue-rotate(53deg)}
 [data-skin="2"],body[data-look="2"]{--tone:hue-rotate(270deg);--tableTone:hue-rotate(126deg)}
 [data-skin="3"],body[data-look="3"]{--tone:hue-rotate(46deg) brightness(1.6);--tableTone:hue-rotate(-95deg)}
+[data-skin="4"],body[data-look="4"]{--tone:hue-rotate(161deg) brightness(1.45);--tableTone:hue-rotate(27deg)}
 body:not(.atHome):before{filter:var(--tableTone)}
 #table .card:not([data-id]) svg,.jrLooks .card svg{filter:var(--tone)}
 @media(prefers-reduced-motion:reduce){.arcScene{transition:none}}
